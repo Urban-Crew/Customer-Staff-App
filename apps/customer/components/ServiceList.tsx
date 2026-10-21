@@ -17,13 +17,10 @@ import type { Service } from '@ub/shared-types';
 import { useServices } from '../hooks/useServices';
 import { ServiceConfigModal } from './ServiceConfigModal';
 
-const PLACEHOLDER_RATING = 4.8;
-
 export interface ServiceListProps {
   onDark?: boolean;
   layout?: 'horizontal' | 'vertical';
   title?: string;
-  /** Set false when the screen already has its own page heading (e.g. the Services tab). */
   showTitle?: boolean;
   onSelectService?: (service: Service) => void;
   initialServiceId?: string;
@@ -152,7 +149,6 @@ export function ServiceList({
         </ScrollView>
       )}
 
-      {/* Built-in variant/addon configurator modal */}
       <ServiceConfigModal
         visible={!!modalService}
         service={
@@ -219,8 +215,6 @@ function HorizontalItem({
   );
 }
 
-/** Its own squircle card, icon chip + name + rating + a trailing chevron. Top-rated services get a shining gold border and a flag chip straddling it; the rest get a small grey top shine instead. */
-
 function VerticalItem({
   service,
   onDark,
@@ -233,8 +227,6 @@ function VerticalItem({
   onPress?: () => void;
 }) {
   const { colors } = useTheme();
-  const rating = service.rating ?? PLACEHOLDER_RATING;
-  const isTopRated = service.topRated ?? index === 0;
 
   return (
     <Pressable
@@ -253,21 +245,8 @@ function VerticalItem({
             backgroundColor: onDark ? withAlpha(colors.primaryText, 0.1) : colors.surface,
             borderColor: onDark ? withAlpha(colors.primaryText, 0.18) : colors.border,
           },
-          isTopRated && {
-            borderColor: colors.accent,
-            borderWidth: 1.5,
-            boxShadow: `0px 0px 14px ${withAlpha(colors.accent, 0.55)}`,
-          },
         ]}
       >
-        {!isTopRated ? (
-          <LinearGradient
-            colors={[withAlpha(colors.ink, 0.16), withAlpha(colors.ink, 0)]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.topShade}
-          />
-        ) : null}
         <View style={styles.rowIconChip}>
           <Image
             source={{ uri: service.imageUrl }}
@@ -283,18 +262,24 @@ function VerticalItem({
           >
             {service.name}
           </Text>
-          <View style={styles.ratingRow}>
-            <Star size={12} color={colors.accent} fill={colors.accent} />
-            <Text
-              fontWeight="600"
-              style={[
-                styles.ratingText,
-                { color: onDark ? withAlpha(colors.primaryText, 0.75) : colors.inkFaint },
-              ]}
-            >
-              {rating.toFixed(1)}
+          {service?.rating ? (
+            <View style={styles.ratingRow}>
+              <Star size={12} color={colors.accent} fill={colors.accent} />
+              <Text
+                fontWeight="600"
+                style={[
+                  styles.ratingText,
+                  { color: onDark ? withAlpha(colors.primaryText, 0.75) : colors.inkFaint },
+                ]}
+              >
+                {service?.rating?.toFixed(1)}
+              </Text>
+            </View>
+          ) : (
+            <Text style={{ fontSize: 12 }} numberOfLines={2}>
+              {service.description}
             </Text>
-          </View>
+          )}
         </View>
         <LongArrow
           direction="right"
@@ -302,14 +287,6 @@ function VerticalItem({
           color={onDark ? withAlpha(colors.primaryText, 0.7) : colors.inkFaint}
         />
       </SquircleView>
-
-      {isTopRated ? (
-        <View style={[styles.topRatedBadge, { backgroundColor: colors.accent }]}>
-          <Text fontWeight="700" style={styles.topRatedText}>
-            Top Rated
-          </Text>
-        </View>
-      ) : null}
     </Pressable>
   );
 }
