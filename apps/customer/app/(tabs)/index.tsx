@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { BottomSheetModal } from '@gorhom/bottom-sheet';
+import type { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin } from 'lucide-react-native';
 import {
@@ -87,7 +87,7 @@ export default function HomeScreen() {
   const selectedAddress = useLocationStore((s) => s.address);
   const hydrateLocation = useLocationStore((s) => s.hydrate);
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
-  const addressSheetRef = useRef<BottomSheetModal>(null);
+  const addressSheetRef = useRef<TrueSheet>(null);
 
   const scrollY = useSharedValue(0);
   const floatingShown = useSharedValue(false);

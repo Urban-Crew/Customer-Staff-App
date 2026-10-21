@@ -140,6 +140,14 @@ so nothing gets duplicated in the bundle.
   (used in both apps' `app/index.tsx`)
 - `Button` — `primary`/`secondary` pressable button
 
+### UI rule: loading buttons
+
+Never swap a button's label for "Saving…", "Adding…", "Processing…" etc. While an action
+runs, show an activity indicator: pass `loading` to `@ub/ui`'s `Button` (it renders an
+`ActivityIndicator` and disables the press) and keep the normal label. For custom
+pressables, show an `ActivityIndicator` in place of the trailing icon and set
+`disabled` + `accessibilityState={{ busy: true }}`.
+
 ## `@ub/shared-types`
 
 Shared `ApiResponse`/`Paginated` envelopes plus auth (`AuthUser`, `AuthTokens`,

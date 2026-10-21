@@ -1,20 +1,25 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { Image } from 'expo-image';
-import { X, Check, Plus, Minus } from 'lucide-react-native';
+import { X, Check, Plus, Minus, Clock, CalendarDays } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Button, cardStyle, radii, spacing, Text, useTheme, useToast } from '@ub/ui';
 import { useAddToCart } from '../hooks/useCart';
 import { useAuthStore } from '../lib/store/authStore';
+import { OptionChip } from './OptionChip';
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const uniqueSorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
 export interface ServiceConfigItem {
   id: string;
@@ -66,6 +71,15 @@ export function ServiceConfigModal({
   const [quantity, setQuantity] = useState<number>(1);
   const [notes, setNotes] = useState<string>('');
 
+  // TrueSheet is imperative: mirror the `visible` prop onto present/dismiss.
+  const { height: windowHeight } = useWindowDimensions();
+  const sheetRef = React.useRef<TrueSheet>(null);
+  React.useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    (visible ? sheet.present() : sheet.dismiss()).catch(() => undefined);
+  }, [visible]);
+
   React.useEffect(() => {
     if (service?.variants && service.variants.length > 0) {
       setSelectedVariantId(
@@ -80,10 +94,28 @@ export function ServiceConfigModal({
     setNotes('');
   }, [service?.id, initialVariantId]);
 
-  if (!visible || !service) return null;
+  // Shift × Days grid: every SHIFT_BASED variant with both axes set is one grid cell.
+  const gridVariants = availableVariants.filter(
+    (v) => v.pricingModel === 'SHIFT_BASED' && v.shiftCount != null && v.shiftDays != null,
+  );
+  const isGrid = gridVariants.length > 0;
+  const shiftOptions = uniqueSorted(gridVariants.map((v) => v.shiftCount as number));
+  const dayOptions = uniqueSorted(gridVariants.map((v) => v.shiftDays as number));
+  const findCell = (shifts: number, days: number) =>
+    gridVariants.find((v) => v.shiftCount === shifts && v.shiftDays === days);
 
-  const activeVariant =
-    availableVariants.find((v) => v.id === selectedVariantId) || availableVariants[0];
+  const variantPool = isGrid ? gridVariants : availableVariants;
+  const activeVariant = variantPool.find((v) => v.id === selectedVariantId) || variantPool[0];
+  const selectedShifts = isGrid ? activeVariant?.shiftCount : null;
+  const selectedDays = isGrid ? activeVariant?.shiftDays : null;
+
+  const selectShifts = (shifts: number) => {
+    // Keep the chosen days when that cell exists, else fall back to the shortest valid one.
+    const cell =
+      (selectedDays != null && findCell(shifts, selectedDays)) ||
+      dayOptions.map((days) => findCell(shifts, days)).find(Boolean);
+    if (cell) setSelectedVariantId(cell.id);
+  };
   const isCustomQuote = activeVariant?.pricingModel === 'QUOTE_ON_VISIT';
 
   const addonsTotal = selectedAddonIds.reduce((sum, adId) => {
@@ -91,11 +123,14 @@ export function ServiceConfigModal({
     return sum + (ad?.price || 0);
   }, 0);
 
-  const enteredPrice = activeVariant ? (activeVariant.price + addonsTotal) * quantity : 0;
-  const totalPrice =
+  const effectiveQuantity = isGrid ? 1 : quantity;
+  const gstFactor =
     activeVariant && activeVariant.includesGst === false
-      ? enteredPrice * (1 + (activeVariant.taxRatePct ?? 0) / 100)
-      : enteredPrice;
+      ? 1 + (activeVariant.taxRatePct ?? 0) / 100
+      : 1;
+  const enteredPrice = activeVariant ? (activeVariant.price + addonsTotal) * effectiveQuantity : 0;
+  const totalPrice = enteredPrice * gstFactor;
+  const packagePrice = activeVariant ? activeVariant.price * gstFactor : 0;
 
   const toggleAddon = (id: string) => {
     setSelectedAddonIds((prev) =>
@@ -112,7 +147,7 @@ export function ServiceConfigModal({
       return;
     }
 
-    if (!activeVariant) {
+    if (!service || !activeVariant) {
       showToast('No package variant available for this service', 'error');
       return;
     }
@@ -125,7 +160,7 @@ export function ServiceConfigModal({
       {
         serviceId: service.id,
         variantId: activeVariant.id,
-        quantity,
+        quantity: effectiveQuantity,
         notes: notes.trim() || undefined,
         addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
       },
@@ -142,15 +177,18 @@ export function ServiceConfigModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View
-          style={[
-            styles.sheet,
-            { backgroundColor: colors.background, paddingBottom: insets.bottom + spacing.md },
-          ]}
-        >
-          {/* Header */}
+    <TrueSheet
+      ref={sheetRef}
+      detents={['auto']}
+      maxContentHeight={windowHeight * 0.85}
+      scrollable
+      cornerRadius={radii.squircle}
+      backgroundColor={colors.background}
+      onDidDismiss={() => {
+        if (visible) onClose();
+      }}
+      header={
+        service ? (
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={styles.serviceMeta}>
               {service.imageUrl ? (
@@ -158,7 +196,7 @@ export function ServiceConfigModal({
               ) : null}
               <View style={styles.titleWrap}>
                 <Text variant="heading" fontWeight="700" style={styles.sheetTitle}>
-                  {service.name}
+                  {isGrid ? `Schedule Your ${service.name}` : service.name}
                 </Text>
                 <Text style={[styles.categoryLabel, { color: colors.inkMuted }]}>
                   {service.categoryName || 'Home Healthcare'}
@@ -176,193 +214,10 @@ export function ServiceConfigModal({
               <X size={18} color={colors.ink} />
             </Pressable>
           </View>
-
-          <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-            {/* Shift / Variant Selection */}
-            <Text fontWeight="700" style={styles.sectionHeader}>
-              Choose a Package
-            </Text>
-            {availableVariants.length === 0 ? (
-              <Text
-                style={{
-                  color: colors.inkMuted,
-                  marginVertical: spacing.md,
-                  paddingHorizontal: spacing.sm,
-                }}
-              >
-                No packages or variants available for this service yet.
-              </Text>
-            ) : (
-              <View style={styles.variantList}>
-                {availableVariants.map((variant) => {
-                  const isSelected = variant.id === selectedVariantId;
-                  return (
-                    <Pressable
-                      key={variant.id}
-                      onPress={() => setSelectedVariantId(variant.id)}
-                      style={[
-                        styles.variantCard,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: isSelected ? colors.primary : colors.border,
-                          borderWidth: isSelected ? 2 : 1,
-                        },
-                      ]}
-                    >
-                      <View style={styles.variantRadio}>
-                        <View
-                          style={[
-                            styles.radioOuter,
-                            { borderColor: isSelected ? colors.primary : colors.border },
-                          ]}
-                        >
-                          {isSelected && (
-                            <View
-                              style={[styles.radioInner, { backgroundColor: colors.primary }]}
-                            />
-                          )}
-                        </View>
-                        <View style={styles.variantTextCol}>
-                          <Text fontWeight="700" style={styles.variantName}>
-                            {variant.name}
-                          </Text>
-                          {variant.description ? (
-                            <Text style={[styles.variantDesc, { color: colors.inkMuted }]}>
-                              {variant.description}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </View>
-                      <Text
-                        fontWeight="800"
-                        style={[styles.variantPrice, { color: colors.primary }]}
-                      >
-                        {variant.pricingModel === 'QUOTE_ON_VISIT'
-                          ? 'Quote'
-                          : `₹${(variant.includesGst === false
-                              ? variant.price * (1 + (variant.taxRatePct ?? 0) / 100)
-                              : variant.price
-                            ).toFixed(0)}`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Addons */}
-            {availableAddons.length > 0 && !isCustomQuote ? (
-              <>
-                <Text fontWeight="700" style={styles.sectionHeader}>
-                  Recommended Care Add-ons
-                </Text>
-                <View style={styles.addonList}>
-                  {availableAddons.map((addon) => {
-                    const isChecked = selectedAddonIds.includes(addon.id);
-                    return (
-                      <Pressable
-                        key={addon.id}
-                        onPress={() => toggleAddon(addon.id)}
-                        style={[
-                          styles.addonCard,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: isChecked ? colors.primary : colors.border,
-                            borderWidth: 1,
-                          },
-                        ]}
-                      >
-                        <View style={styles.addonLeft}>
-                          <View
-                            style={[
-                              styles.checkbox,
-                              {
-                                backgroundColor: isChecked ? colors.primary : 'transparent',
-                                borderColor: isChecked ? colors.primary : colors.border,
-                              },
-                            ]}
-                          >
-                            {isChecked && <Check size={14} color="#fff" strokeWidth={3} />}
-                          </View>
-                          <Text style={styles.addonName}>{addon.name}</Text>
-                        </View>
-                        <Text fontWeight="700" style={styles.addonPrice}>
-                          +₹{addon.price}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            ) : null}
-
-            {/* Quantity Stepper */}
-            {!isCustomQuote && (
-              <View style={styles.quantityRow}>
-                <View>
-                  <Text fontWeight="700" style={styles.quantityLabel}>
-                    Package quantity
-                  </Text>
-                  <Text style={[styles.quantitySubtitle, { color: colors.inkMuted }]}>
-                    Number of identical packages
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.stepper,
-                    { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-                  ]}
-                >
-                  <Pressable
-                    onPress={() => setQuantity((q) => Math.max(1, q - 1))}
-                    style={styles.stepperBtn}
-                    disabled={quantity <= 1}
-                  >
-                    <Minus size={16} color={quantity <= 1 ? colors.inkFaint : colors.ink} />
-                  </Pressable>
-                  <Text fontWeight="800" style={styles.stepperValue}>
-                    {quantity}
-                  </Text>
-                  <Pressable onPress={() => setQuantity((q) => q + 1)} style={styles.stepperBtn}>
-                    <Plus size={16} color={colors.ink} />
-                  </Pressable>
-                </View>
-              </View>
-            )}
-            {isCustomQuote && (
-              <Text
-                style={{
-                  color: colors.inkMuted,
-                  marginVertical: spacing.md,
-                  paddingHorizontal: spacing.sm,
-                }}
-              >
-                A caregiver will assess the request and provide a quote before booking.
-              </Text>
-            )}
-            {/* Special Instructions */}
-            <Text fontWeight="700" style={styles.sectionHeader}>
-              Patient Care Notes (Optional)
-            </Text>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="E.g. Bedridden patient, post-op dressing, wheelchair assist..."
-              placeholderTextColor={colors.inkFaint}
-              multiline
-              numberOfLines={2}
-              style={[
-                styles.notesInput,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.ink,
-                },
-              ]}
-            />
-          </ScrollView>
-
-          {/* Sticky Bottom CTA */}
+        ) : undefined
+      }
+      footer={
+        service ? (
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
             <View>
               <Text style={[styles.totalLabel, { color: colors.inkMuted }]}>
@@ -373,13 +228,7 @@ export function ServiceConfigModal({
               </Text>
             </View>
             <Button
-              label={
-                isCustomQuote
-                  ? 'Quote required'
-                  : isPending
-                    ? 'Adding...'
-                    : `Add to Cart • ₹${totalPrice.toFixed(0)}`
-              }
+              label={isCustomQuote ? 'Quote required' : `Add to Cart • ₹${totalPrice.toFixed(0)}`}
               onPress={handleAddToCart}
               disabled={isCustomQuote}
               loading={isPending}
@@ -387,24 +236,242 @@ export function ServiceConfigModal({
               style={styles.addBtn}
             />
           </View>
-        </View>
-      </View>
-    </Modal>
+        ) : undefined
+      }
+      footerStyle={{ backgroundColor: colors.background, paddingBottom: insets.bottom }}
+    >
+      {service ? (
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {isGrid ? (
+            <>
+              <Text style={[styles.helperText, { color: colors.inkMuted }]}>
+                Select how many shifts you need each day. Then choose how many days the service
+                should continue.
+              </Text>
+              <Text fontWeight="700" style={styles.sectionHeader}>
+                Select Duration
+              </Text>
+              <View style={styles.chipRow} accessibilityRole="radiogroup">
+                {shiftOptions.map((shifts) => (
+                  <OptionChip
+                    key={shifts}
+                    label={plural(shifts, 'Shift')}
+                    icon={Clock}
+                    selected={shifts === selectedShifts}
+                    onPress={() => selectShifts(shifts)}
+                  />
+                ))}
+              </View>
+              <Text fontWeight="700" style={styles.sectionHeader}>
+                Select Number of Days
+              </Text>
+              <View style={styles.chipRow} accessibilityRole="radiogroup">
+                {dayOptions.map((days) => {
+                  const cell = selectedShifts != null ? findCell(selectedShifts, days) : undefined;
+                  return (
+                    <OptionChip
+                      key={days}
+                      label={plural(days, 'Day')}
+                      icon={CalendarDays}
+                      selected={days === selectedDays}
+                      disabled={!cell}
+                      onPress={() => cell && setSelectedVariantId(cell.id)}
+                    />
+                  );
+                })}
+              </View>
+              {activeVariant && selectedShifts != null && selectedDays != null ? (
+                <Text style={[styles.breakdown, { color: colors.inkMuted }]}>
+                  ₹{packagePrice.toFixed(0)} for {plural(selectedShifts, 'shift')} ×{' '}
+                  {plural(selectedDays, 'day')} · ₹{(packagePrice / selectedDays).toFixed(0)}/day
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <Text fontWeight="700" style={styles.sectionHeader}>
+              Choose a Package
+            </Text>
+          )}
+          {isGrid ? null : availableVariants.length === 0 ? (
+            <Text
+              style={{
+                color: colors.inkMuted,
+                marginVertical: spacing.md,
+                paddingHorizontal: spacing.sm,
+              }}
+            >
+              No packages or variants available for this service yet.
+            </Text>
+          ) : (
+            <View style={styles.variantList}>
+              {availableVariants.map((variant) => {
+                const isSelected = variant.id === selectedVariantId;
+                return (
+                  <Pressable
+                    key={variant.id}
+                    onPress={() => setSelectedVariantId(variant.id)}
+                    style={[
+                      styles.variantCard,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: isSelected ? colors.primary : colors.border,
+                        borderWidth: isSelected ? 2 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.variantRadio}>
+                      <View
+                        style={[
+                          styles.radioOuter,
+                          { borderColor: isSelected ? colors.primary : colors.border },
+                        ]}
+                      >
+                        {isSelected && (
+                          <View style={[styles.radioInner, { backgroundColor: colors.primary }]} />
+                        )}
+                      </View>
+                      <View style={styles.variantTextCol}>
+                        <Text fontWeight="700" style={styles.variantName}>
+                          {variant.name}
+                        </Text>
+                        {variant.description ? (
+                          <Text style={[styles.variantDesc, { color: colors.inkMuted }]}>
+                            {variant.description}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+                    <Text fontWeight="800" style={[styles.variantPrice, { color: colors.primary }]}>
+                      {variant.pricingModel === 'QUOTE_ON_VISIT'
+                        ? 'Quote'
+                        : `₹${(variant.includesGst === false
+                            ? variant.price * (1 + (variant.taxRatePct ?? 0) / 100)
+                            : variant.price
+                          ).toFixed(0)}`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Addons */}
+          {availableAddons.length > 0 && !isCustomQuote ? (
+            <>
+              <Text fontWeight="700" style={styles.sectionHeader}>
+                Recommended Care Add-ons
+              </Text>
+              <View style={styles.addonList}>
+                {availableAddons.map((addon) => {
+                  const isChecked = selectedAddonIds.includes(addon.id);
+                  return (
+                    <Pressable
+                      key={addon.id}
+                      onPress={() => toggleAddon(addon.id)}
+                      style={[
+                        styles.addonCard,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: isChecked ? colors.primary : colors.border,
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.addonLeft}>
+                        <View
+                          style={[
+                            styles.checkbox,
+                            {
+                              backgroundColor: isChecked ? colors.primary : 'transparent',
+                              borderColor: isChecked ? colors.primary : colors.border,
+                            },
+                          ]}
+                        >
+                          {isChecked && <Check size={14} color="#fff" strokeWidth={3} />}
+                        </View>
+                        <Text style={styles.addonName}>{addon.name}</Text>
+                      </View>
+                      <Text fontWeight="700" style={styles.addonPrice}>
+                        +₹{addon.price}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+
+          {/* Quantity Stepper */}
+          {!isCustomQuote && !isGrid && (
+            <View style={styles.quantityRow}>
+              <View>
+                <Text fontWeight="700" style={styles.quantityLabel}>
+                  Package quantity
+                </Text>
+                <Text style={[styles.quantitySubtitle, { color: colors.inkMuted }]}>
+                  Number of identical packages
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.stepper,
+                  { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+                ]}
+              >
+                <Pressable
+                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+                  style={styles.stepperBtn}
+                  disabled={quantity <= 1}
+                >
+                  <Minus size={16} color={quantity <= 1 ? colors.inkFaint : colors.ink} />
+                </Pressable>
+                <Text fontWeight="800" style={styles.stepperValue}>
+                  {quantity}
+                </Text>
+                <Pressable onPress={() => setQuantity((q) => q + 1)} style={styles.stepperBtn}>
+                  <Plus size={16} color={colors.ink} />
+                </Pressable>
+              </View>
+            </View>
+          )}
+          {isCustomQuote && (
+            <Text
+              style={{
+                color: colors.inkMuted,
+                marginVertical: spacing.md,
+                paddingHorizontal: spacing.sm,
+              }}
+            >
+              A caregiver will assess the request and provide a quote before booking.
+            </Text>
+          )}
+          {/* Special Instructions */}
+          <Text fontWeight="700" style={styles.sectionHeader}>
+            Patient Care Notes (Optional)
+          </Text>
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="E.g. Bedridden patient, post-op dressing, wheelchair assist..."
+            placeholderTextColor={colors.inkFaint}
+            multiline
+            numberOfLines={2}
+            style={[
+              styles.notesInput,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                color: colors.ink,
+              },
+            ]}
+          />
+        </ScrollView>
+      ) : null}
+    </TrueSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    maxHeight: '85%',
-    borderTopLeftRadius: radii.squircle,
-    borderTopRightRadius: radii.squircle,
-    overflow: 'hidden',
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -448,6 +515,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: spacing.xs,
     marginTop: spacing.sm,
+  },
+  helperText: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: spacing.sm,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  breakdown: {
+    fontSize: 12,
+    marginBottom: spacing.md,
   },
   variantList: {
     gap: spacing.sm,

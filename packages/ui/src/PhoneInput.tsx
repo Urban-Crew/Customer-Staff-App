@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { ChevronDown, X } from 'lucide-react-native';
+import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { cardStyle, useTheme } from './theme';
 
 export interface CountryCode {
@@ -57,7 +57,7 @@ export function PhoneInput({
   style,
 }: PhoneInputProps) {
   const { colors } = useTheme();
-  const [modalVisible, setModalVisible] = useState(false);
+  const sheetRef = useRef<TrueSheet>(null);
 
   return (
     <View
@@ -70,7 +70,7 @@ export function PhoneInput({
     >
       <Pressable
         style={({ pressed }) => [styles.codeSelector, pressed && styles.pressed]}
-        onPress={() => setModalVisible(true)}
+        onPress={() => sheetRef.current?.present()}
       >
         <Text style={[styles.code, { color: colors.ink }]}>{countryCode}</Text>
         <ChevronDown size={16} color={colors.inkMuted} />
@@ -89,49 +89,43 @@ export function PhoneInput({
         style={[styles.numberInput, { color: colors.ink }]}
       />
 
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+      <TrueSheet
+        ref={sheetRef}
+        detents={['auto']}
+        scrollable
+        grabber
+        cornerRadius={20}
+        backgroundColor={colors.surface}
+        header={
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sheetTitle, { color: colors.ink }]}>Select a country</Text>
+            <Pressable hitSlop={8} onPress={() => sheetRef.current?.dismiss()}>
+              <X size={20} color={colors.inkMuted} />
+            </Pressable>
+          </View>
+        }
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setModalVisible(false)}>
-          <Pressable
-            style={[styles.sheet, { backgroundColor: colors.surface }]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            <View style={styles.sheetHeader}>
-              <Text style={[styles.sheetTitle, { color: colors.ink }]}>Select a country</Text>
-              <Pressable hitSlop={8} onPress={() => setModalVisible(false)}>
-                <X size={20} color={colors.inkMuted} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
-              {countries.map((country) => (
-                <Pressable
-                  key={country.iso}
-                  style={({ pressed }) => [
-                    styles.countryRow,
-                    { borderBottomColor: colors.hairline },
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => {
-                    onChangeCountryCode(country.code);
-                    setModalVisible(false);
-                  }}
-                >
-                  <Text style={styles.flag}>{country.flag}</Text>
-                  <Text style={[styles.countryName, { color: colors.ink }]}>{country.name}</Text>
-                  <Text style={[styles.countryCode, { color: colors.inkMuted }]}>
-                    {country.code}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+          {countries.map((country) => (
+            <Pressable
+              key={country.iso}
+              style={({ pressed }) => [
+                styles.countryRow,
+                { borderBottomColor: colors.hairline },
+                pressed && styles.pressed,
+              ]}
+              onPress={() => {
+                onChangeCountryCode(country.code);
+                sheetRef.current?.dismiss();
+              }}
+            >
+              <Text style={styles.flag}>{country.flag}</Text>
+              <Text style={[styles.countryName, { color: colors.ink }]}>{country.name}</Text>
+              <Text style={[styles.countryCode, { color: colors.inkMuted }]}>{country.code}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </TrueSheet>
     </View>
   );
 }
@@ -165,26 +159,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
     backgroundColor: 'transparent',
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    padding: 24,
-    gap: 16,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '65%',
-  },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 4,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 8,
   },
   sheetTitle: { fontSize: 16, fontWeight: '600' },
-  sheetList: { maxHeight: 380 },
+  sheetList: { maxHeight: 380, paddingHorizontal: 24 },
   countryRow: {
     flexDirection: 'row',
     alignItems: 'center',

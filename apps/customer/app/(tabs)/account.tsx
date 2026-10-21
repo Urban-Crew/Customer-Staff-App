@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { router } from 'expo-router';
-import { BottomSheetModal } from '@gorhom/bottom-sheet';
+import type { TrueSheet } from '@lodev09/react-native-true-sheet';
 import {
   ChevronRight,
   CircleHelp,
@@ -11,7 +11,15 @@ import {
   Pencil,
   UserRound,
 } from 'lucide-react-native';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { cardStyle, spacing, SquircleView, Text, useTheme } from '@ub/ui';
@@ -39,17 +47,22 @@ function AccountOption({
   label,
   onPress,
   destructive = false,
+  loading = false,
 }: {
   icon: ReactNode;
   label: string;
   onPress: () => void;
   destructive?: boolean;
+  /** Shows a spinner in place of the chevron and ignores presses. */
+  loading?: boolean;
 }) {
   const { colors } = useTheme();
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ busy: loading, disabled: loading }}
+      disabled={loading}
       onPress={onPress}
       style={({ pressed }) => pressed && styles.pressed}
     >
@@ -61,7 +74,11 @@ function AccountOption({
         >
           {label}
         </Text>
-        <ChevronRight size={18} color={colors.inkFaint} />
+        {loading ? (
+          <ActivityIndicator size="small" color={destructive ? colors.error : colors.inkMuted} />
+        ) : (
+          <ChevronRight size={18} color={colors.inkFaint} />
+        )}
       </SquircleView>
     </Pressable>
   );
@@ -69,7 +86,7 @@ function AccountOption({
 
 export default function AccountScreen() {
   const { colors } = useTheme();
-  const addressSheetRef = useRef<BottomSheetModal>(null);
+  const addressSheetRef = useRef<TrueSheet>(null);
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const setAddress = useLocationStore((state) => state.setAddress);
@@ -166,9 +183,10 @@ export default function AccountScreen() {
           />
           <AccountOption
             icon={<LogOut size={19} color={colors.error} />}
-            label={loggingOut ? 'Logging out…' : 'Log out'}
+            label="Log out"
             onPress={handleLogout}
             destructive
+            loading={loggingOut}
           />
           <AccountOption
             icon={<SvgXml xml={BIN_ICON} width={19} height={19} />}

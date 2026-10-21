@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, spacing, useTheme } from '@ub/ui';
 import { Text } from '../../components';
+import { LocationPinIllustration } from '../../components/LocationPinIllustration';
 
 export default function LocationChoiceScreen() {
   const { colors } = useTheme();
@@ -20,6 +21,10 @@ export default function LocationChoiceScreen() {
           <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
             We'll match pros serving this area
           </Text>
+        </View>
+
+        <View style={styles.illustration}>
+          <LocationPinIllustration />
         </View>
 
         <View style={styles.footer}>
@@ -61,5 +66,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 24, textAlign: 'center', letterSpacing: -0.3 },
   subtitle: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  // Takes the leftover space between title and buttons; the pin shrinks to fit on short screens.
+  illustration: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   footer: { gap: spacing.md },
 });

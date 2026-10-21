@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { BottomSheetModal } from '@gorhom/bottom-sheet';
+import type { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Calendar,
@@ -62,7 +62,7 @@ export default function CartScreen() {
 
   const selectedAddress = useLocationStore((s) => s.address);
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
-  const addressSheetRef = useRef<BottomSheetModal>(null);
+  const addressSheetRef = useRef<TrueSheet>(null);
 
   const [couponCode, setCouponCode] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
@@ -759,11 +759,9 @@ export default function CartScreen() {
         </View>
         <Button
           label={
-            isCheckingOut || isVerifyingPayment
-              ? 'Processing...'
-              : currentMethod === 'COD'
-                ? 'Place Order with COD'
-                : `Pay ₹${cart.pricing.grandTotal.toFixed(0)} & Book`
+            currentMethod === 'COD'
+              ? 'Place Order with COD'
+              : `Pay ₹${cart.pricing.grandTotal.toFixed(0)} & Book`
           }
           onPress={handleProceedToCheckout}
           loading={isCheckingOut || isVerifyingPayment}
