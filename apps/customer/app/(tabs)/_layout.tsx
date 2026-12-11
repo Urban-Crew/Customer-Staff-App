@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Redirect, Tabs } from 'expo-router';
-import { Feather, Ionicons } from '@expo/vector-icons';
 import { Platform, Pressable } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +7,7 @@ import { SplashScreen, useTheme } from '@ub/ui';
 import { useCart } from '../../hooks/useCart';
 import { useOnboardingStore } from '../../lib/store/onboardingStore';
 import { CartIcon } from '../../components/CartIcon';
+import { CalendarIcon, ProfileIcon, ServicesIcon } from '../../components/TabIcons';
 
 // react-navigation's bottom tabs handle the home-indicator inset fine on
 // iOS, but on Android (especially with edge-to-edge, the default from
@@ -70,8 +70,6 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Home',
-          // Feather (outline) when inactive — it has no filled variant, so the
-          // active state swaps to the matching solid Ionicons glyph instead.
           tabBarIcon: ({ focused }) => (
             <SvgXml
               xml={homeSvg(focused ? colors.primary : colors.inkFaint)}
@@ -85,12 +83,9 @@ export default function TabsLayout() {
         name="services"
         options={{
           title: 'Services',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <Ionicons name="grid" size={ICON_SIZE} color={colors.inkMuted} />
-            ) : (
-              <Feather name="grid" size={ICON_SIZE} color={colors.inkFaint} />
-            ),
+          tabBarIcon: ({ focused }) => (
+            <ServicesIcon color={focused ? colors.primary : colors.inkFaint} size={ICON_SIZE} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -117,24 +112,18 @@ export default function TabsLayout() {
         name="bookings"
         options={{
           title: 'Bookings',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <Ionicons name="calendar" size={ICON_SIZE} color={colors.inkMuted} />
-            ) : (
-              <Feather name="calendar" size={ICON_SIZE} color={colors.inkFaint} />
-            ),
+          tabBarIcon: ({ focused }) => (
+            <CalendarIcon color={focused ? colors.primary : colors.inkFaint} size={ICON_SIZE} />
+          ),
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
           title: 'Account',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <Ionicons name="person" size={ICON_SIZE} color={colors.inkMuted} />
-            ) : (
-              <Feather name="user" size={ICON_SIZE} color={colors.inkFaint} />
-            ),
+          tabBarIcon: ({ focused }) => (
+            <ProfileIcon color={focused ? colors.primary : colors.inkFaint} size={ICON_SIZE} />
+          ),
         }}
       />
     </Tabs>

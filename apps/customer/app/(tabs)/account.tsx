@@ -48,6 +48,7 @@ function AccountOption({
   onPress,
   destructive = false,
   loading = false,
+  first = false,
 }: {
   icon: ReactNode;
   label: string;
@@ -55,6 +56,8 @@ function AccountOption({
   destructive?: boolean;
   /** Shows a spinner in place of the chevron and ignores presses. */
   loading?: boolean;
+  /** First row in its group — no divider above it. */
+  first?: boolean;
 }) {
   const { colors } = useTheme();
 
@@ -64,12 +67,17 @@ function AccountOption({
       accessibilityState={{ busy: loading, disabled: loading }}
       disabled={loading}
       onPress={onPress}
-      style={({ pressed }) => pressed && styles.pressed}
+      style={({ pressed }) => [styles.option, pressed && styles.pressed]}
     >
-      <SquircleView style={[styles.option, cardStyle, { borderColor: colors.border }]}>
-        <View style={styles.optionIcon}>{icon}</View>
+      <View style={styles.optionIcon}>{icon}</View>
+      <View
+        style={[
+          styles.optionBody,
+          !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+        ]}
+      >
         <Text
-          fontWeight="600"
+          fontWeight="500"
           style={[styles.optionLabel, { color: destructive ? colors.error : colors.ink }]}
         >
           {label}
@@ -79,8 +87,18 @@ function AccountOption({
         ) : (
           <ChevronRight size={18} color={colors.inkFaint} />
         )}
-      </SquircleView>
+      </View>
     </Pressable>
+  );
+}
+
+function OptionGroup({ title, children }: { title?: string; children: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.group}>
+      {title ? <Text style={[styles.groupTitle, { color: colors.inkMuted }]}>{title}</Text> : null}
+      <SquircleView style={[cardStyle, { borderColor: colors.border }]}>{children}</SquircleView>
+    </View>
   );
 }
 
@@ -128,7 +146,7 @@ export default function AccountScreen() {
       <TabHeader title="Account" />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <SquircleView style={[styles.profile, cardStyle, { borderColor: colors.border }]}>
+        <View style={styles.profile}>
           <View
             style={[
               styles.avatar,
@@ -138,7 +156,7 @@ export default function AccountScreen() {
             <UserRound size={30} color={colors.ink} />
           </View>
           <View style={styles.profileText}>
-            <Text variant="heading" fontWeight="700" style={[styles.name, { color: colors.ink }]}>
+            <Text variant="heading" fontWeight="600" style={[styles.name, { color: colors.ink }]}>
               {getDisplayName(user)}
             </Text>
             {user?.email && user.email !== getDisplayName(user) ? (
@@ -148,10 +166,11 @@ export default function AccountScreen() {
               <Text style={[styles.detail, { color: colors.inkMuted }]}>{user.phone}</Text>
             ) : null}
           </View>
-        </SquircleView>
+        </View>
 
-        <View style={styles.options}>
+        <OptionGroup title="Account">
           <AccountOption
+            first
             icon={<Pencil size={19} color={colors.inkMuted} />}
             label="Edit account details"
             onPress={() =>
@@ -171,17 +190,25 @@ export default function AccountScreen() {
             label="Payment history"
             onPress={() => router.push('/(tabs)/bookings')}
           />
+        </OptionGroup>
+
+        <OptionGroup title="Support">
           <AccountOption
-            icon={<FileText size={19} color={colors.inkMuted} />}
-            label="Privacy policy"
-            onPress={() => Linking.openURL(PRIVACY_URL)}
-          />
-          <AccountOption
+            first
             icon={<CircleHelp size={19} color={colors.inkMuted} />}
             label="Help & support"
             onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
           />
           <AccountOption
+            icon={<FileText size={19} color={colors.inkMuted} />}
+            label="Privacy policy"
+            onPress={() => Linking.openURL(PRIVACY_URL)}
+          />
+        </OptionGroup>
+
+        <OptionGroup>
+          <AccountOption
+            first
             icon={<LogOut size={19} color={colors.error} />}
             label="Log out"
             onPress={handleLogout}
@@ -194,7 +221,7 @@ export default function AccountScreen() {
             onPress={requestAccountDeletion}
             destructive
           />
-        </View>
+        </OptionGroup>
       </ScrollView>
 
       <AddressSheet ref={addressSheetRef} onSelect={handleAddressSelect} />
@@ -205,32 +232,30 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  profileText: { flex: 1, gap: 3 },
+  profileText: { flex: 1, gap: 2 },
   name: { fontSize: 19 },
   detail: { fontSize: 13 },
-  options: { gap: spacing.sm },
-  option: {
-    minHeight: 58,
+  group: { gap: spacing.sm },
+  groupTitle: { fontSize: 13, paddingHorizontal: spacing.xs },
+  option: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.md },
+  optionIcon: { width: 24, alignItems: 'center', justifyContent: 'center' },
+  optionBody: {
+    flex: 1,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  optionIcon: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginLeft: spacing.md,
+    paddingRight: spacing.md,
   },
   optionLabel: { flex: 1, fontSize: 15 },
   pressed: { opacity: 0.65 },

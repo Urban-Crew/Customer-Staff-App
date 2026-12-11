@@ -1,38 +1,33 @@
-import React, { useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
-import { router } from 'expo-router';
+import React, { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import type { TrueSheet } from '@lodev09/react-native-true-sheet';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Calendar,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
-  CreditCard,
-  Banknote,
+  ChevronUp,
   MapPin,
+  Lock,
   Minus,
   Plus,
   ShieldCheck,
   Tag,
   Trash2,
 } from 'lucide-react-native';
-import { Button, cardStyle, radii, spacing, Text, useTheme, useToast } from '@ub/ui';
+import { Button, cardStyle, radii, spacing, Text, useTheme, useToast, formatPrice } from '@ub/ui';
 import type { CartItem, PaymentMethod } from '@ub/shared-types';
 import { AddressSheet } from '../../components/AddressSheet';
+import { CouponSheet } from '../../components/CouponSheet';
+import { PAYMENT_METHOD_LABEL, PaymentMethodSheet } from '../../components/PaymentMethodSheet';
 import { RazorpayModal, type RazorpaySuccessPayload } from '../../components/RazorpayModal';
 import { TabHeader } from '../../components/TabHeader';
 import { CartIcon } from '../../components/CartIcon';
 import {
-  useApplyCoupon,
   useCart,
   useCheckout,
   usePaymentOptions,
@@ -52,20 +47,41 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
+  // Dark status bar icons on Cart's white background. Tabs stay mounted, so
+  // Home's light style would otherwise carry over — set it on every focus.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle('dark');
+    }, []),
+  );
+
   const { data: cart, isLoading: isCartLoading, refetch: refetchCart } = useCart();
   const { data: paymentOptions } = usePaymentOptions();
-  const { mutate: updateCartItem } = useUpdateCartItem();
-  const { mutate: removeCartItem } = useRemoveCartItem();
-  const { mutate: applyCoupon, isPending: isApplyingCoupon } = useApplyCoupon();
+  const {
+    mutate: updateCartItem,
+    isPending: isUpdatingItem,
+    variables: updatingVars,
+  } = useUpdateCartItem();
+  const {
+    mutate: removeCartItem,
+    isPending: isRemovingItem,
+    variables: removingItemId,
+  } = useRemoveCartItem();
+  // True while a quantity change / removal for this item is in flight.
+  const isItemBusy = (itemId: string) =>
+    (isUpdatingItem && updatingVars?.itemId === itemId) ||
+    (isRemovingItem && removingItemId === itemId);
   const { mutate: removeCoupon, isPending: isRemovingCoupon } = useRemoveCoupon();
   const { mutate: checkout, isPending: isCheckingOut } = useCheckout();
 
   const selectedAddress = useLocationStore((s) => s.address);
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
   const addressSheetRef = useRef<TrueSheet>(null);
+  const couponSheetRef = useRef<TrueSheet>(null);
+  const paymentSheetRef = useRef<TrueSheet>(null);
 
-  const [couponCode, setCouponCode] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
+  const [feeExpanded, setFeeExpanded] = useState(false);
 
   // Payment method state (default to backend admin config)
   const defaultMethod = paymentOptions?.defaultMethod || 'ONLINE';
@@ -117,22 +133,6 @@ export default function CartScreen() {
         ? 'COD'
         : 'ONLINE');
 
-  const handleApplyCoupon = () => {
-    if (!couponCode.trim()) {
-      showToast('Please enter a promo code', 'error');
-      return;
-    }
-    applyCoupon(couponCode.trim(), {
-      onSuccess: () => {
-        showToast('Coupon applied successfully!');
-        setCouponCode('');
-      },
-      onError: (err) => {
-        showToast(err.message || 'Invalid coupon code', 'error');
-      },
-    });
-  };
-
   const handleRemoveCoupon = () => {
     removeCoupon(undefined, {
       onSuccess: () => showToast('Coupon removed'),
@@ -141,6 +141,7 @@ export default function CartScreen() {
   };
 
   const handleQuantityChange = (item: CartItem, delta: number) => {
+    if (isItemBusy(item.id)) return;
     const newQty = item.quantity + delta;
     if (newQty <= 0) {
       removeCartItem(item.id);
@@ -187,7 +188,7 @@ export default function CartScreen() {
     if (!selectedAddress) {
       Alert.alert(
         'Delivery Address Required',
-        'Please select or add a patient delivery address with house/flat number.',
+        'Please select or add a service delivery address with house/flat number.',
         [
           { text: 'Choose Address', onPress: () => addressSheetRef.current?.present() },
           { text: 'Cancel', style: 'cancel' },
@@ -352,16 +353,28 @@ export default function CartScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
       <TabHeader title="Cart" />
 
-      <ScrollView
+      {/* Keyboard-aware so the Arrival Notes input scrolls above the keyboard. */}
+      <KeyboardAwareScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={spacing.lg}
       >
-        {/* Patient Delivery Address Card */}
-        <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
-            Patient Delivery Address
+        {/* Service Delivery Address Card */}
+        <View style={[styles.sectionHeaderRow, styles.addressHeaderRow]}>
+          <Text fontWeight="600" style={styles.sectionTitle}>
+            Service Delivery Address
           </Text>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => addressSheetRef.current?.present()}
+          >
+            <Text fontWeight="500" style={[styles.changeLink, { color: colors.primary }]}>
+              Change
+            </Text>
+          </Pressable>
         </View>
         <Pressable
           onPress={() => addressSheetRef.current?.present()}
@@ -380,14 +393,11 @@ export default function CartScreen() {
               </Text>
             </View>
           </View>
-          <Text fontWeight="700" style={[styles.changeLink, { color: colors.primary }]}>
-            Change
-          </Text>
         </Pressable>
 
         {/* Selected Services & Items */}
         <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
+          <Text fontWeight="600" style={styles.sectionTitle}>
             Care Services Selected
           </Text>
         </View>
@@ -422,8 +432,9 @@ export default function CartScreen() {
                   ) : null}
                 </View>
                 <Pressable
+                  disabled={isItemBusy(item.id)}
                   onPress={() => removeCartItem(item.id)}
-                  style={styles.trashBtn}
+                  style={[styles.trashBtn, isItemBusy(item.id) && styles.stepperBtnDisabled]}
                   hitSlop={8}
                 >
                   <Trash2 size={16} color={colors.inkFaint} />
@@ -439,7 +450,7 @@ export default function CartScreen() {
                         + {ad.addonName} (x{ad.quantity})
                       </Text>
                       <Text fontWeight="600" style={styles.addonLinePrice}>
-                        ₹{(ad.price * ad.quantity).toFixed(0)}
+                        {formatPrice(ad.price * ad.quantity)}
                       </Text>
                     </View>
                   ))}
@@ -449,7 +460,7 @@ export default function CartScreen() {
               {/* Price & Stepper Row */}
               <View style={styles.itemBottomRow}>
                 <Text variant="heading" fontWeight="800" style={styles.itemPrice}>
-                  ₹{item.lineTotal.toFixed(0)}
+                  {formatPrice(item.lineTotal)}
                 </Text>
                 <View
                   style={[
@@ -458,17 +469,27 @@ export default function CartScreen() {
                   ]}
                 >
                   <Pressable
+                    accessibilityLabel="Decrease quantity"
+                    disabled={isItemBusy(item.id)}
                     onPress={() => handleQuantityChange(item, -1)}
-                    style={styles.stepperBtn}
+                    style={[styles.stepperBtn, isItemBusy(item.id) && styles.stepperBtnDisabled]}
                   >
                     <Minus size={14} color={colors.ink} />
                   </Pressable>
-                  <Text fontWeight="700" style={styles.stepperValue}>
-                    {item.quantity}
-                  </Text>
+                  <View style={styles.stepperValueWrap}>
+                    {isItemBusy(item.id) ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Text fontWeight="600" style={styles.stepperValue}>
+                        {item.quantity}
+                      </Text>
+                    )}
+                  </View>
                   <Pressable
+                    accessibilityLabel="Increase quantity"
+                    disabled={isItemBusy(item.id)}
                     onPress={() => handleQuantityChange(item, 1)}
-                    style={styles.stepperBtn}
+                    style={[styles.stepperBtn, isItemBusy(item.id) && styles.stepperBtnDisabled]}
                   >
                     <Plus size={14} color={colors.ink} />
                   </Pressable>
@@ -478,16 +499,16 @@ export default function CartScreen() {
           ))}
         </View>
 
-        {/* Coupons / Promo Code Section */}
+        {/* Coupons */}
         <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
-            Promotions & Discounts
+          <Text fontWeight="600" style={styles.sectionTitle}>
+            Coupons
           </Text>
         </View>
-        <View
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          {cart.coupon ? (
+        {cart.coupon ? (
+          <View
+            style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
             <View style={styles.appliedCouponRow}>
               <View style={styles.couponPill}>
                 <Tag size={16} color={colors.primary} />
@@ -495,7 +516,7 @@ export default function CartScreen() {
                   {cart.coupon.code}
                 </Text>
                 <Text style={[styles.couponTitleText, { color: colors.inkMuted }]}>
-                  • ₹{cart.pricing.discount.toFixed(0)} off
+                  • {formatPrice(cart.pricing.discount)} off
                 </Text>
               </View>
               <Pressable
@@ -508,137 +529,19 @@ export default function CartScreen() {
                 </Text>
               </Pressable>
             </View>
-          ) : (
-            <View style={styles.couponInputRow}>
-              <TextInput
-                value={couponCode}
-                onChangeText={setCouponCode}
-                placeholder="Enter coupon code (e.g. FIRSTCARE10)"
-                placeholderTextColor={colors.inkFaint}
-                autoCapitalize="characters"
-                style={[
-                  styles.couponInput,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.border,
-                    color: colors.ink,
-                  },
-                ]}
-              />
-              <Button
-                label={isApplyingCoupon ? '...' : 'Apply'}
-                onPress={handleApplyCoupon}
-                loading={isApplyingCoupon}
-                fullWidth={false}
-                style={styles.couponApplyBtn}
-              />
-            </View>
-          )}
-        </View>
-
-        {/* Dynamic Payment Method Selector (Admin Controlled) */}
-        <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
-            Payment Option
-          </Text>
-        </View>
-        <View style={styles.paymentSection}>
-          {/* Online Razorpay Card */}
-          <Pressable
-            disabled={!paymentOptions?.isOnlineEnabled}
-            onPress={() => setSelectedPaymentMethod('ONLINE')}
-            style={[
-              styles.paymentCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: currentMethod === 'ONLINE' ? colors.primary : colors.border,
-                borderWidth: currentMethod === 'ONLINE' ? 2 : 1,
-                opacity: paymentOptions?.isOnlineEnabled ? 1 : 0.6,
-              },
-            ]}
-          >
-            <View style={styles.paymentLeft}>
-              <View
-                style={[
-                  styles.radioOuter,
-                  { borderColor: currentMethod === 'ONLINE' ? colors.primary : colors.border },
-                ]}
-              >
-                {currentMethod === 'ONLINE' && (
-                  <View style={[styles.radioInner, { backgroundColor: colors.primary }]} />
-                )}
-              </View>
-              <View style={[styles.paymentIconWrap, { backgroundColor: colors.surfaceSubtle }]}>
-                <CreditCard size={20} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text fontWeight="700" style={styles.paymentMethodName}>
-                  Online Payment
-                </Text>
-                <Text style={[styles.paymentMethodSub, { color: colors.inkMuted }]}>
-                  UPI (GPay, PhonePe, Paytm), Cards, NetBanking
-                </Text>
-              </View>
-            </View>
-            {!paymentOptions?.isOnlineEnabled && (
-              <View style={[styles.disabledBadge, { backgroundColor: colors.surfaceSubtle }]}>
-                <Text style={[styles.disabledBadgeText, { color: colors.inkMuted }]}>
-                  Disabled by Admin
-                </Text>
-              </View>
-            )}
-          </Pressable>
-
-          {/* Cash on Delivery Card */}
-          <Pressable
-            disabled={!paymentOptions?.isCodEnabled}
-            onPress={() => setSelectedPaymentMethod('COD')}
-            style={[
-              styles.paymentCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: currentMethod === 'COD' ? colors.primary : colors.border,
-                borderWidth: currentMethod === 'COD' ? 2 : 1,
-                opacity: paymentOptions?.isCodEnabled ? 1 : 0.6,
-              },
-            ]}
-          >
-            <View style={styles.paymentLeft}>
-              <View
-                style={[
-                  styles.radioOuter,
-                  { borderColor: currentMethod === 'COD' ? colors.primary : colors.border },
-                ]}
-              >
-                {currentMethod === 'COD' && (
-                  <View style={[styles.radioInner, { backgroundColor: colors.primary }]} />
-                )}
-              </View>
-              <View style={[styles.paymentIconWrap, { backgroundColor: colors.surfaceSubtle }]}>
-                <Banknote size={20} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text fontWeight="700" style={styles.paymentMethodName}>
-                  Cash on Delivery (Doorstep)
-                </Text>
-                <Text style={[styles.paymentMethodSub, { color: colors.inkMuted }]}>
-                  Pay cash to assigned crew upon arrival / service completion
-                </Text>
-              </View>
-            </View>
-            {!paymentOptions?.isCodEnabled && (
-              <View style={[styles.disabledBadge, { backgroundColor: colors.surfaceSubtle }]}>
-                <Text style={[styles.disabledBadgeText, { color: colors.inkMuted }]}>
-                  Disabled by Admin
-                </Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
+          </View>
+        ) : (
+          <Button
+            label="Apply Coupon"
+            variant="secondary"
+            icon={<Tag size={16} color={colors.secondaryText} />}
+            onPress={() => couponSheetRef.current?.present()}
+          />
+        )}
 
         {/* Additional Instructions */}
         <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
+          <Text fontWeight="600" style={styles.sectionTitle}>
             Arrival Notes for Crew (Optional)
           </Text>
         </View>
@@ -661,7 +564,7 @@ export default function CartScreen() {
 
         {/* Bill Breakdown */}
         <View style={styles.sectionHeaderRow}>
-          <Text fontWeight="700" style={styles.sectionTitle}>
+          <Text fontWeight="600" style={styles.sectionTitle}>
             Bill Details
           </Text>
         </View>
@@ -671,7 +574,7 @@ export default function CartScreen() {
           <View style={styles.billRow}>
             <Text style={[styles.billLabel, { color: colors.inkMuted }]}>Items Subtotal</Text>
             <Text fontWeight="600" style={styles.billValue}>
-              ₹{cart.pricing.itemsSubtotal.toFixed(0)}
+              {formatPrice(cart.pricing.itemsSubtotal)}
             </Text>
           </View>
 
@@ -681,7 +584,7 @@ export default function CartScreen() {
                 Add-ons & Consumables
               </Text>
               <Text fontWeight="600" style={styles.billValue}>
-                ₹{cart.pricing.addonsTotal.toFixed(0)}
+                {formatPrice(cart.pricing.addonsTotal)}
               </Text>
             </View>
           )}
@@ -695,24 +598,68 @@ export default function CartScreen() {
                 fontWeight="700"
                 style={[styles.billValue, { color: colors.success || '#16a34a' }]}
               >
-                - ₹{cart.pricing.discount.toFixed(0)}
+                - {formatPrice(cart.pricing.discount)}
               </Text>
             </View>
           )}
 
           <View style={styles.billRow}>
-            <Text style={[styles.billLabel, { color: colors.inkMuted }]}>Taxes & GST (18%)</Text>
+            <Text style={[styles.billLabel, { color: colors.inkMuted }]}>Taxes & GST</Text>
             <Text fontWeight="600" style={styles.billValue}>
-              ₹{cart.pricing.tax.toFixed(0)}
+              {formatPrice(cart.pricing.tax)}
             </Text>
           </View>
 
-          <View style={styles.billRow}>
-            <Text style={[styles.billLabel, { color: colors.inkMuted }]}>Platform Fee</Text>
-            <Text fontWeight="600" style={styles.billValue}>
-              ₹{cart.pricing.platformFee.toFixed(0)}
-            </Text>
-          </View>
+          {cart.pricing.platformFee > 0 ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: feeExpanded }}
+                accessibilityLabel="Platform fee breakdown"
+                onPress={() => setFeeExpanded((v) => !v)}
+                style={styles.billRow}
+              >
+                <View style={styles.feeLabelRow}>
+                  <Text style={[styles.billLabel, { color: colors.inkMuted }]}>Platform Fee</Text>
+                  {feeExpanded ? (
+                    <ChevronUp size={14} color={colors.inkMuted} />
+                  ) : (
+                    <ChevronDown size={14} color={colors.inkMuted} />
+                  )}
+                </View>
+                <Text fontWeight="600" style={styles.billValue}>
+                  {formatPrice(cart.pricing.platformFee)}
+                </Text>
+              </Pressable>
+              {feeExpanded && cart.pricing.platformFeeBreakdown ? (
+                <View style={[styles.feeBreakdown, { borderLeftColor: colors.border }]}>
+                  {cart.pricing.platformFeeBreakdown.lines.map((line) => (
+                    <View key={line.label} style={styles.billRow}>
+                      <Text style={[styles.feeBreakdownText, { color: colors.inkMuted }]}>
+                        {line.label}
+                      </Text>
+                      <Text style={[styles.feeBreakdownText, { color: colors.inkMuted }]}>
+                        {formatPrice(line.amount)}
+                      </Text>
+                    </View>
+                  ))}
+                  {cart.pricing.platformFeeBreakdown.gst > 0 ? (
+                    <View style={styles.billRow}>
+                      <Text style={[styles.feeBreakdownText, { color: colors.inkMuted }]}>
+                        GST on Platform fees
+                        {cart.pricing.platformFeeBreakdown.gstRatePct != null
+                          ? ` (${cart.pricing.platformFeeBreakdown.gstRatePct}%)`
+                          : ''}
+                      </Text>
+                      <Text style={[styles.feeBreakdownText, { color: colors.inkMuted }]}>
+                        {formatPrice(cart.pricing.platformFeeBreakdown.gst)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </>
+          ) : null}
 
           <View style={[styles.billDivider, { backgroundColor: colors.border }]} />
 
@@ -726,19 +673,27 @@ export default function CartScreen() {
               </Text>
             </View>
             <Text variant="heading" fontWeight="800" style={styles.grandTotalValue}>
-              ₹{cart.pricing.grandTotal.toFixed(0)}
+              {formatPrice(cart.pricing.grandTotal)}
             </Text>
           </View>
         </View>
 
-        {/* Security / Safety Trust Badge */}
-        <View style={styles.trustBadgeRow}>
-          <ShieldCheck size={18} color={colors.primary} />
-          <Text style={[styles.trustBadgeText, { color: colors.inkMuted }]}>
-            100% Background-verified Caregivers • Secure Payment Protection
-          </Text>
+        {/* Security / Safety Trust Badges — one point per line */}
+        <View style={styles.trustBadges}>
+          <View style={styles.trustBadgeRow}>
+            <ShieldCheck size={14} color={colors.primary} style={styles.trustBadgeIcon} />
+            <Text style={[styles.trustBadgeText, { color: colors.inkMuted }]}>
+              100% Background-verified Caregivers
+            </Text>
+          </View>
+          <View style={styles.trustBadgeRow}>
+            <Lock size={14} color={colors.primary} style={styles.trustBadgeIcon} />
+            <Text style={[styles.trustBadgeText, { color: colors.inkMuted }]}>
+              Secure Payment Protection
+            </Text>
+          </View>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Sticky Bottom Bar */}
       <View
@@ -747,24 +702,37 @@ export default function CartScreen() {
           {
             backgroundColor: colors.surface,
             borderTopColor: colors.border,
-            paddingBottom: spacing.md,
+            paddingBottom: spacing.sm,
           },
         ]}
       >
         <View>
           <Text style={[styles.bottomAmountLabel, { color: colors.inkMuted }]}>Amount to Pay</Text>
           <Text variant="heading" fontWeight="800" style={styles.bottomAmountValue}>
-            ₹{cart.pricing.grandTotal.toFixed(0)}
+            {formatPrice(cart.pricing.grandTotal)}
           </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Payment method: ${PAYMENT_METHOD_LABEL[currentMethod]}. Change`}
+            hitSlop={8}
+            onPress={() => paymentSheetRef.current?.present()}
+            style={styles.paymentMethodLink}
+          >
+            <Text
+              fontWeight="500"
+              numberOfLines={1}
+              style={[styles.paymentMethodLinkText, { color: colors.primary }]}
+            >
+              {PAYMENT_METHOD_LABEL[currentMethod]}
+            </Text>
+            <ChevronRight size={14} color={colors.primary} />
+          </Pressable>
         </View>
         <Button
-          label={
-            currentMethod === 'COD'
-              ? 'Place Order with COD'
-              : `Pay ₹${cart.pricing.grandTotal.toFixed(0)} & Book`
-          }
+          label={currentMethod === 'COD' ? 'Place Order with COD' : 'Pay & Book'}
           onPress={handleProceedToCheckout}
           loading={isCheckingOut || isVerifyingPayment}
+          size="sm"
           fullWidth={false}
           style={styles.checkoutBtn}
         />
@@ -772,6 +740,18 @@ export default function CartScreen() {
 
       {/* Address Selector Bottom Sheet */}
       <AddressSheet ref={addressSheetRef} onSelect={handleSelectAddress} />
+
+      {/* Coupon Bottom Sheet */}
+      <CouponSheet ref={couponSheetRef} />
+
+      {/* Payment Option Bottom Sheet */}
+      <PaymentMethodSheet
+        ref={paymentSheetRef}
+        value={currentMethod}
+        onSelect={setSelectedPaymentMethod}
+        isOnlineEnabled={!!paymentOptions?.isOnlineEnabled}
+        isCodEnabled={!!paymentOptions?.isCodEnabled}
+      />
 
       {/* Razorpay Checkout Modal */}
       <RazorpayModal
@@ -841,9 +821,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   sectionTitle: {
-    fontSize: 14,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 15,
   },
   card: {
     borderRadius: radii.md,
@@ -870,8 +848,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  addressHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   changeLink: {
     fontSize: 13,
+    textDecorationLine: 'underline',
   },
   itemsList: {
     gap: spacing.sm,
@@ -949,8 +933,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepperValue: {
+  stepperBtnDisabled: {
+    opacity: 0.4,
+  },
+  stepperValueWrap: {
     minWidth: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperValue: {
     textAlign: 'center',
     fontSize: 14,
   },
@@ -978,73 +969,6 @@ const styles = StyleSheet.create({
     color: '#ef4444',
     fontSize: 13,
   },
-  couponInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  couponInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 13,
-  },
-  couponApplyBtn: {
-    minWidth: 80,
-  },
-  paymentSection: {
-    gap: spacing.sm,
-  },
-  paymentCard: {
-    borderRadius: radii.md,
-    padding: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  paymentLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
-  },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  paymentIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  paymentMethodName: {
-    fontSize: 14,
-  },
-  paymentMethodSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  disabledBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radii.sm,
-  },
-  disabledBadgeText: {
-    fontSize: 11,
-  },
   orderNotesInput: {
     borderWidth: 1,
     borderRadius: radii.md,
@@ -1070,6 +994,20 @@ const styles = StyleSheet.create({
   billValue: {
     fontSize: 13,
   },
+  feeLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  feeBreakdown: {
+    marginLeft: 2,
+    paddingLeft: spacing.sm,
+    borderLeftWidth: 1,
+    gap: 2,
+  },
+  feeBreakdownText: {
+    fontSize: 12,
+  },
   billDivider: {
     height: 1,
     marginVertical: spacing.xs,
@@ -1090,17 +1028,25 @@ const styles = StyleSheet.create({
   grandTotalValue: {
     fontSize: 20,
   },
-  trustBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
+  trustBadges: {
+    gap: spacing.sm,
     marginTop: spacing.lg,
     paddingHorizontal: spacing.sm,
   },
+  trustBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+  },
+  // 14px icon nudged down 2px to sit centred on the 18px first text line.
+  trustBadgeIcon: {
+    marginTop: 2,
+  },
   trustBadgeText: {
+    flex: 1,
     fontSize: 11,
-    textAlign: 'center',
+    lineHeight: 18,
+    textAlign: 'left',
   },
   bottomBar: {
     position: 'absolute',
@@ -1111,7 +1057,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
     borderTopWidth: 1,
     elevation: 10,
     shadowOffset: { width: 0, height: -3 },
@@ -1122,9 +1068,20 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   bottomAmountValue: {
-    fontSize: 20,
+    fontSize: 18,
+  },
+  paymentMethodLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginTop: 2,
+  },
+  paymentMethodLinkText: {
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   checkoutBtn: {
-    minWidth: 200,
+    minWidth: 150,
+    minHeight: 44,
   },
 });

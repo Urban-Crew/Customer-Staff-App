@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { setStatusBarStyle, StatusBar } from 'expo-status-bar';
 import type { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin } from 'lucide-react-native';
@@ -140,6 +140,14 @@ export default function HomeScreen() {
     addressSheetRef.current?.dismiss();
   };
 
+  // Tabs stay mounted, so <StatusBar> below won't re-apply when returning
+  // from a tab that changed it (e.g. Cart sets dark) — re-assert on focus.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(isLoading ? 'dark' : 'light');
+    }, [isLoading]),
+  );
+
   if (isLoading) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
@@ -213,7 +221,7 @@ export default function HomeScreen() {
         </View>
       </Animated.View>
 
-      <FloatingCartBar bottomOffset={56} />
+      <FloatingCartBar aboveTabBar />
 
       <AddressSheet ref={addressSheetRef} onSelect={handleSelectAddress} />
     </View>

@@ -8,7 +8,17 @@ export interface CartPricing {
   discount: number;
   tax: number;
   platformFee: number;
+  /** Lines + GST that make up platformFee. Optional for older backends. */
+  platformFeeBreakdown?: PlatformFeeBreakdown;
   grandTotal: number;
+}
+
+export interface PlatformFeeBreakdown {
+  lines: { label: string; amount: number }[];
+  gst: number;
+  /** GST rate applied to the fees, e.g. 18. */
+  gstRatePct?: number;
+  total: number;
 }
 
 export interface CartCoupon {

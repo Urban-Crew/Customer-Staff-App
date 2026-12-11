@@ -1,53 +1,24 @@
 import { useMutation } from '@tanstack/react-query';
-import type {
-  ResendOtpRequest,
-  ResendOtpResponse,
-  SendOtpRequest,
-  SendOtpResponse,
-  VerifyOtpRequest,
-  VerifyOtpResponse,
-} from '@ub/shared-types';
+import type { VerifyOtpResponse } from '@ub/shared-types';
 import { apiClient } from '../lib/apiClient';
+import { confirmPhoneCode } from '../lib/firebasePhoneAuth';
 
 /**
- * Client OTP auth endpoints — see https://api-stg.ubcrew.in/api/docs
- * (Auth → client OTP endpoints). Each request fn below has a matching
- * TanStack Query mutation hook for use in screens. The `{ success, data }`
- * envelope, when present, is unwrapped centrally by @ub/api-client.
+ * Phone login: Firebase verifies the SMS code on-device, then the backend
+ * exchanges the Firebase ID token for our JWT session (and provisions the
+ * customer on first login). See POST /api/v1/auth/client/firebase-login.
  */
-
-async function sendOtp(payload: SendOtpRequest): Promise<SendOtpResponse> {
-  const { data } = await apiClient.post<SendOtpResponse>(
-    '/api/v1/auth/client/request-otp',
-    payload,
-  );
+export async function firebaseLogin(idToken: string): Promise<VerifyOtpResponse> {
+  const { data } = await apiClient.post<VerifyOtpResponse>('/api/v1/auth/client/firebase-login', {
+    idToken,
+  });
   return data;
 }
 
-async function resendOtp({ requestId, channel }: ResendOtpRequest): Promise<ResendOtpResponse> {
-  const { data } = await apiClient.post<ResendOtpResponse>(
-    `/api/v1/auth/client/request-otp/resend/${encodeURIComponent(requestId)}`,
-    channel ? { channel } : {},
-  );
-  return data;
-}
-
-async function verifyOtp(payload: VerifyOtpRequest): Promise<VerifyOtpResponse> {
-  const { data } = await apiClient.post<VerifyOtpResponse>(
-    '/api/v1/auth/client/verify-otp',
-    payload,
-  );
-  return data;
-}
-
-export function useSendOtp() {
-  return useMutation({ mutationFn: sendOtp });
-}
-
-export function useResendOtp() {
-  return useMutation({ mutationFn: resendOtp });
+async function verifyCode({ verificationId, code }: { verificationId: string; code: string }) {
+  return firebaseLogin(await confirmPhoneCode(verificationId, code));
 }
 
 export function useVerifyOtp() {
-  return useMutation({ mutationFn: verifyOtp });
+  return useMutation({ mutationFn: verifyCode });
 }

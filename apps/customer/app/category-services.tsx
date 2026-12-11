@@ -33,7 +33,7 @@ export default function CategoryServicesScreen() {
           }
         />
       </ScrollView>
-      <FloatingCartBar bottomOffset={0} />
+      <FloatingCartBar />
     </SafeAreaView>
   );
 }

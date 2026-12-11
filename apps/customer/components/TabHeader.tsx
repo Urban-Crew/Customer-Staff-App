@@ -1,22 +1,17 @@
 import { router } from 'expo-router';
-import { ArrowLeft } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { spacing, Text, useTheme } from '@ub/ui';
+import { StyleSheet, View } from 'react-native';
+import { BackButton, spacing, Text, useTheme } from '@ub/ui';
 
 export function TabHeader({ title }: { title: string }) {
   const { colors } = useTheme();
 
   return (
     <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        hitSlop={8}
+      {/* Same long-tailed arrow as the auth/onboarding screens. */}
+      <BackButton
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-        style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-      >
-        <ArrowLeft size={22} color={colors.ink} />
-      </Pressable>
+        style={styles.backButton}
+      />
       <Text
         variant="heading"
         fontWeight="700"
@@ -44,6 +39,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.5 },
   title: { fontSize: 18, textAlign: 'center' },
 });

@@ -10,10 +10,11 @@ import {
 } from 'react-native';
 import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { Image } from 'expo-image';
-import { X, Check, Plus, Minus, Clock, CalendarDays } from 'lucide-react-native';
+import { X, Check, Plus, Minus, Clock } from 'lucide-react-native';
+import { CalendarIcon } from './TabIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Button, cardStyle, radii, spacing, Text, useTheme, useToast } from '@ub/ui';
+import { Button, cardStyle, radii, spacing, Text, useTheme, useToast, formatPrice } from '@ub/ui';
 import { useAddToCart } from '../hooks/useCart';
 import { useAuthStore } from '../lib/store/authStore';
 import { OptionChip } from './OptionChip';
@@ -224,11 +225,11 @@ export function ServiceConfigModal({
                 {isCustomQuote ? 'Price' : 'Total estimate'}
               </Text>
               <Text variant="heading" fontWeight="800" style={styles.totalAmount}>
-                {isCustomQuote ? 'After assessment' : `₹${totalPrice.toFixed(0)}`}
+                {isCustomQuote ? 'After assessment' : `${formatPrice(totalPrice)}`}
               </Text>
             </View>
             <Button
-              label={isCustomQuote ? 'Quote required' : `Add to Cart • ₹${totalPrice.toFixed(0)}`}
+              label={isCustomQuote ? 'Quote required' : 'Add to Cart'}
               onPress={handleAddToCart}
               disabled={isCustomQuote}
               loading={isPending}
@@ -272,7 +273,7 @@ export function ServiceConfigModal({
                     <OptionChip
                       key={days}
                       label={plural(days, 'Day')}
-                      icon={CalendarDays}
+                      icon={CalendarIcon}
                       selected={days === selectedDays}
                       disabled={!cell}
                       onPress={() => cell && setSelectedVariantId(cell.id)}
@@ -282,8 +283,8 @@ export function ServiceConfigModal({
               </View>
               {activeVariant && selectedShifts != null && selectedDays != null ? (
                 <Text style={[styles.breakdown, { color: colors.inkMuted }]}>
-                  ₹{packagePrice.toFixed(0)} for {plural(selectedShifts, 'shift')} ×{' '}
-                  {plural(selectedDays, 'day')} · ₹{(packagePrice / selectedDays).toFixed(0)}/day
+                  {formatPrice(packagePrice)} for {plural(selectedShifts, 'shift')} ×{' '}
+                  {plural(selectedDays, 'day')} · {formatPrice(packagePrice / selectedDays)}/day
                 </Text>
               ) : null}
             </>
@@ -344,10 +345,11 @@ export function ServiceConfigModal({
                     <Text fontWeight="800" style={[styles.variantPrice, { color: colors.primary }]}>
                       {variant.pricingModel === 'QUOTE_ON_VISIT'
                         ? 'Quote'
-                        : `₹${(variant.includesGst === false
-                            ? variant.price * (1 + (variant.taxRatePct ?? 0) / 100)
-                            : variant.price
-                          ).toFixed(0)}`}
+                        : formatPrice(
+                            variant.includesGst === false
+                              ? variant.price * (1 + (variant.taxRatePct ?? 0) / 100)
+                              : variant.price,
+                          )}
                     </Text>
                   </Pressable>
                 );
@@ -392,7 +394,7 @@ export function ServiceConfigModal({
                         <Text style={styles.addonName}>{addon.name}</Text>
                       </View>
                       <Text fontWeight="700" style={styles.addonPrice}>
-                        +₹{addon.price}
+                        +{formatPrice(addon.price)}
                       </Text>
                     </Pressable>
                   );

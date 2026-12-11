@@ -79,7 +79,7 @@ export default function ServiceDetailScreen() {
             onClose={() => setConfigOpen(false)}
             initialVariantId={variantId}
           />
-          <FloatingCartBar bottomOffset={0} />
+          <FloatingCartBar />
         </>
       )}
     </SafeAreaView>

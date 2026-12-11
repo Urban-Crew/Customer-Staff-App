@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { router } from 'expo-router';
-import { Image, Linking, Text } from 'react-native';
-import { Checkbox, OnboardingLayout, PhoneInput, useTheme, useToast } from '@ub/ui';
+import { Linking, Text } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
+import { OnboardingLayout, PhoneInput, useTheme, useToast } from '@ub/ui';
+import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
 import { describeOtpError, toE164 } from '../../lib/otp';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
-import { useSendOtp } from '../../services/otp.service';
 
 const TERMS_URL = 'https://ubcrew.in/terms';
 const PRIVACY_URL = 'https://ubcrew.in/privacy';
@@ -16,27 +16,28 @@ export default function PhoneScreen() {
   const phone = useOnboardingFlowStore((s) => s.phone);
   const setCountryCode = useOnboardingFlowStore((s) => s.setCountryCode);
   const setPhone = useOnboardingFlowStore((s) => s.setPhone);
-  const setOtpRequest = useOnboardingFlowStore((s) => s.setOtpRequest);
-  const sendOtp = useSendOtp();
-  const [usesWhatsapp, setUsesWhatsapp] = useState(false);
+  const setVerificationId = useOnboardingFlowStore((s) => s.setVerificationId);
+  const sendOtp = useMutation({ mutationFn: (e164: string) => sendPhoneCode(e164) });
 
   const canContinue = phone.trim().length >= 7;
 
   const handleContinue = () => {
     if (!canContinue || sendOtp.isPending) return;
-    sendOtp.mutate(
-      { phone: toE164(countryCode, phone), channel: usesWhatsapp ? 'wapp' : undefined },
-      {
-        onSuccess: ({ requestId, resendAvailableInSeconds }) => {
-          setOtpRequest(requestId, resendAvailableInSeconds);
-          showSuccess('Code sent — check your messages.');
-          router.push('/(onboarding)/otp');
-        },
-        onError: (err) => {
-          showError(describeOtpError(err));
-        },
+    sendOtp.mutate(toE164(countryCode, phone), {
+      onSuccess: ({ verificationId, autoVerified, autoCode }) => {
+        setVerificationId(verificationId);
+        if (autoVerified) {
+          // Android verified the number itself — the OTP screen signs in straight away.
+          router.push({ pathname: '/(onboarding)/otp', params: { auto: autoCode ?? '' } });
+          return;
+        }
+        showSuccess('Code sent — check your messages.');
+        router.push('/(onboarding)/otp');
       },
-    );
+      onError: (err) => {
+        showError(describeOtpError(err));
+      },
+    });
   };
 
   // Skipping phone/OTP entirely still needs a location before landing on
@@ -83,18 +84,6 @@ export default function PhoneScreen() {
         value={phone}
         onChangeText={setPhone}
         autoFocus
-      />
-      <Checkbox
-        checked={usesWhatsapp}
-        onChange={setUsesWhatsapp}
-        icon={
-          <Image
-            source={require('../../assets/whatsapp.png')}
-            style={{ width: 18, height: 18 }}
-            resizeMode="contain"
-          />
-        }
-        label="I use WhatsApp on this phone number"
       />
       {sendOtp.error ? (
         <Text style={{ fontSize: 13, color: colors.error }}>{describeOtpError(sendOtp.error)}</Text>

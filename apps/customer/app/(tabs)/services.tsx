@@ -36,7 +36,7 @@ export default function ServicesScreen() {
         />
       </ScrollView>
 
-      <FloatingCartBar bottomOffset={56} />
+      <FloatingCartBar aboveTabBar />
     </SafeAreaView>
   );
 }

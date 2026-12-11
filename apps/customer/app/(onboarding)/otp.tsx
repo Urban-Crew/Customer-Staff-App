@@ -1,31 +1,49 @@
-import { useEffect, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Clock, MessageSquare } from 'lucide-react-native';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
 import { Button, OnboardingLayout, OtpInput, useTheme, useToast } from '@ub/ui';
-import type { OtpChannel } from '@ub/shared-types';
+import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
 import { describeOtpError, toE164 } from '../../lib/otp';
 import { useAuthStore } from '../../lib/store/authStore';
 import { useLocationStore } from '../../lib/store/locationStore';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
 import { useOnboardingStore } from '../../lib/store/onboardingStore';
 import { listAddresses } from '../../services/address.service';
-import { useResendOtp, useVerifyOtp } from '../../services/otp.service';
+import { useVerifyOtp } from '../../services/otp.service';
+
+/** Firebase doesn't report a resend cooldown; wait this long before offering one. */
+const RESEND_SECONDS = 30;
 
 export default function OtpScreen() {
   const { colors } = useTheme();
   const { showSuccess, showError } = useToast();
   const countryCode = useOnboardingFlowStore((s) => s.countryCode);
   const phone = useOnboardingFlowStore((s) => s.phone);
-  const requestId = useOnboardingFlowStore((s) => s.requestId);
-  const resendAvailableInSeconds = useOnboardingFlowStore((s) => s.resendAvailableInSeconds);
-  const setOtpRequest = useOnboardingFlowStore((s) => s.setOtpRequest);
+  const verificationId = useOnboardingFlowStore((s) => s.verificationId);
+  const setVerificationId = useOnboardingFlowStore((s) => s.setVerificationId);
+  // Set by the phone screen when Android verified the number without an SMS.
+  const { auto } = useLocalSearchParams<{ auto?: string }>();
   const setSession = useAuthStore((s) => s.setSession);
 
   const [otp, setOtp] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(resendAvailableInSeconds);
+  const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const verifyOtp = useVerifyOtp();
-  const resendOtp = useResendOtp();
+  // Locks Continue the moment it's pressed: the ref blocks a double tap before
+  // React re-renders, and it stays locked through the post-verify work
+  // (session save, address fetch, navigation) — isPending alone drops early.
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const release = () => {
+    submittingRef.current = false;
+    setSubmitting(false);
+  };
+  // Unlock when navigating away, so Continue works again if the user comes back.
+  useFocusEffect(useCallback(() => release, []));
+  const resendOtp = useMutation({
+    mutationFn: () => sendPhoneCode(toE164(countryCode, phone), true),
+  });
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -33,81 +51,103 @@ export default function OtpScreen() {
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
-  const canVerify = otp.length === 6 && !!requestId;
+  const canVerify = otp.length === 6 && !!verificationId;
 
-  const handleVerify = () => {
-    if (!canVerify || verifyOtp.isPending) return;
+  /** `autoVerified`: Android already verified the number, so an empty/partial code is fine. */
+  const handleVerify = (code = otp, autoVerified = false) => {
+    // Read from the store, not the render closure — a resend may have just replaced it.
+    const currentId = useOnboardingFlowStore.getState().verificationId;
+    if (!currentId || submittingRef.current) return;
+    if (!autoVerified && code.length !== 6) return;
+    submittingRef.current = true;
+    setSubmitting(true);
 
     verifyOtp.mutate(
-      { phone: toE164(countryCode, phone), requestId: requestId!, otp },
+      { verificationId: currentId, code },
       {
         onSuccess: async ({ user, tokens, isNewUser }) => {
-          await setSession(user, tokens, isNewUser);
-
-          // New accounts don't have an email yet — collect it before location.
-          if (isNewUser) {
-            router.push('/(onboarding)/email');
-            return;
-          }
-
-          // Returning users: check if location/address is already saved in DB or locally
-          await useLocationStore.getState().hydrate();
-          let currentAddress = useLocationStore.getState().address;
-
           try {
-            const savedList = await listAddresses();
-            if (savedList && savedList.length > 0) {
-              const activeId =
-                currentAddress && 'id' in currentAddress ? (currentAddress as any).id : undefined;
-              const matching = activeId ? savedList.find((a) => a.id === activeId) : undefined;
-              const defaultAddr = matching || savedList.find((a) => a.isDefault) || savedList[0];
-              await useLocationStore.getState().setAddress(defaultAddr);
-              currentAddress = defaultAddr;
-            } else {
-              // No saved addresses in database — clear stale cached address
-              await useLocationStore.getState().clearAddress();
-              currentAddress = null;
-            }
-          } catch {
-            // ignore network failure, keep offline cached address
-          }
+            await setSession(user, tokens, isNewUser);
 
-          if (currentAddress) {
-            await useOnboardingStore.getState().completeOnboarding();
-            useOnboardingFlowStore.getState().reset();
-            router.replace('/(tabs)');
-          } else {
-            router.push('/(onboarding)/location-choice');
+            // New accounts don't have an email yet — collect it before location.
+            if (isNewUser) {
+              router.push('/(onboarding)/email');
+              return;
+            }
+
+            // Returning users: check if location/address is already saved in DB or locally
+            await useLocationStore.getState().hydrate();
+            let currentAddress = useLocationStore.getState().address;
+
+            try {
+              const savedList = await listAddresses();
+              if (savedList && savedList.length > 0) {
+                const activeId =
+                  currentAddress && 'id' in currentAddress ? (currentAddress as any).id : undefined;
+                const matching = activeId ? savedList.find((a) => a.id === activeId) : undefined;
+                const defaultAddr = matching || savedList.find((a) => a.isDefault) || savedList[0];
+                await useLocationStore.getState().setAddress(defaultAddr);
+                currentAddress = defaultAddr;
+              } else {
+                // No saved addresses in database — clear stale cached address
+                await useLocationStore.getState().clearAddress();
+                currentAddress = null;
+              }
+            } catch {
+              // ignore network failure, keep offline cached address
+            }
+
+            if (currentAddress) {
+              await useOnboardingStore.getState().completeOnboarding();
+              useOnboardingFlowStore.getState().reset();
+              router.replace('/(tabs)');
+            } else {
+              router.push('/(onboarding)/location-choice');
+            }
+          } catch (err) {
+            release();
+            showError(describeOtpError(err));
           }
         },
         onError: () => {
+          release();
           setOtp('');
         },
       },
     );
   };
 
-  const handleResend = (channel: OtpChannel) => {
-    if (!requestId || resendOtp.isPending) return;
+  // Android auto-verification: sign in as soon as the screen opens.
+  useEffect(() => {
+    if (auto !== undefined) {
+      if (auto) setOtp(auto);
+      handleVerify(auto, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleResend = () => {
+    if (resendOtp.isPending) return;
     setOtp('');
     verifyOtp.reset();
-    resendOtp.mutate(
-      { requestId, channel },
-      {
-        onSuccess: (result) => {
-          setOtpRequest(result.requestId, result.resendAvailableInSeconds);
-          setSecondsLeft(result.resendAvailableInSeconds);
-          showSuccess(channel === 'wapp' ? 'Code resent on WhatsApp.' : 'Code resent via SMS.');
-        },
-        onError: (err) => {
-          showError(describeOtpError(err));
-        },
+    resendOtp.mutate(undefined, {
+      onSuccess: (result) => {
+        setVerificationId(result.verificationId);
+        setSecondsLeft(RESEND_SECONDS);
+        if (result.autoVerified) {
+          handleVerify(result.autoCode ?? '', true);
+          return;
+        }
+        showSuccess('Code resent via SMS.');
       },
-    );
+      onError: (err) => {
+        showError(describeOtpError(err));
+      },
+    });
   };
 
   const timerLabel = `00:${String(Math.max(secondsLeft, 0)).padStart(2, '0')}`;
-  const busy = verifyOtp.isPending || resendOtp.isPending;
+  const busy = submitting || resendOtp.isPending;
   const error = verifyOtp.error ?? resendOtp.error;
 
   return (
@@ -122,9 +162,9 @@ export default function OtpScreen() {
       }}
       primaryAction={{
         label: 'Continue',
-        onPress: handleVerify,
+        onPress: () => handleVerify(),
         disabled: !canVerify,
-        loading: verifyOtp.isPending,
+        loading: submitting,
       }}
       description={
         <>
@@ -147,33 +187,17 @@ export default function OtpScreen() {
         </View>
       ) : (
         <View style={styles.resendBlock}>
-          <Text style={[styles.resendLabel, { color: colors.inkMuted }]}>Resend the code on</Text>
+          <Text style={[styles.resendLabel, { color: colors.inkMuted }]}>Didn't get the code?</Text>
           <View style={styles.resendRow}>
             <Button
-              label="SMS"
+              label="Resend SMS"
               variant="secondary"
               size="sm"
               fullWidth={false}
               icon={<MessageSquare size={16} color={colors.secondaryText} />}
-              onPress={() => handleResend('sms')}
+              onPress={handleResend}
               disabled={busy}
-              loading={resendOtp.isPending && resendOtp.variables?.channel === 'sms'}
-            />
-            <Button
-              label="WhatsApp"
-              variant="secondary"
-              size="sm"
-              fullWidth={false}
-              icon={
-                <Image
-                  source={require('../../assets/whatsapp.png')}
-                  style={{ width: 16, height: 16 }}
-                  resizeMode="contain"
-                />
-              }
-              onPress={() => handleResend('wapp')}
-              disabled={busy}
-              loading={resendOtp.isPending && resendOtp.variables?.channel === 'wapp'}
+              loading={resendOtp.isPending}
             />
           </View>
         </View>

@@ -17,6 +17,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const isHydrating = useAuthStore((state) => state.isHydrating);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   useEffect(() => {
     hydrate();
@@ -39,7 +40,14 @@ export default function RootLayout() {
           <ThemeProvider>
             <ToastProvider>
               <QueryClientProvider client={queryClient}>
-                <Stack screenOptions={{ headerShown: false }} />
+                <Stack screenOptions={{ headerShown: false }}>
+                  <Stack.Protected guard={isAuthenticated}>
+                    <Stack.Screen name="index" />
+                  </Stack.Protected>
+                  <Stack.Protected guard={!isAuthenticated}>
+                    <Stack.Screen name="login" />
+                  </Stack.Protected>
+                </Stack>
                 <StatusBar style="dark" />
               </QueryClientProvider>
             </ToastProvider>

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCircle2, Clock, MapPin, ShieldCheck, ArrowRight } from 'lucide-react-native';
-import { Button, cardStyle, radii, spacing, Text, useTheme } from '@ub/ui';
+import { Button, cardStyle, radii, spacing, Text, useTheme, formatPrice } from '@ub/ui';
 import { useLocationStore } from '../lib/store/locationStore';
 
 export default function OrderSuccessScreen() {
@@ -64,7 +64,7 @@ export default function OrderSuccessScreen() {
           <View style={styles.detailRow}>
             <Text style={[styles.detailLabel, { color: colors.inkMuted }]}>Amount</Text>
             <Text variant="heading" fontWeight="800" style={styles.amountValue}>
-              ₹{Number(grandTotal).toFixed(0)}
+              {formatPrice(Number(grandTotal))}
             </Text>
           </View>
 

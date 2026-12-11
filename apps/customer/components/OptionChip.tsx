@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { type ComponentType } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import type { LucideIcon } from 'lucide-react-native';
 import { radii, spacing, Text, useTheme, withAlpha } from '@ub/ui';
 
 interface OptionChipProps {
   label: string;
-  icon: LucideIcon;
+  /** Any icon taking size/color — Lucide icons or our custom SVG icons (e.g. CalendarIcon). */
+  icon: ComponentType<{ size?: number; color: string }>;
   selected: boolean;
   disabled?: boolean;
   onPress: () => void;

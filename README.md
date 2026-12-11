@@ -148,6 +148,11 @@ runs, show an activity indicator: pass `loading` to `@ub/ui`'s `Button` (it rend
 pressables, show an `ActivityIndicator` in place of the trailing icon and set
 `disabled` + `accessibilityState={{ busy: true }}`.
 
+### UI rule: prices
+
+Always render money with `formatPrice(rupees)` from `@ub/ui` (`₹1,000`, `₹1,50,000`) —
+never `₹${x.toFixed(0)}`.
+
 ## `@ub/shared-types`
 
 Shared `ApiResponse`/`Paginated` envelopes plus auth (`AuthUser`, `AuthTokens`,
