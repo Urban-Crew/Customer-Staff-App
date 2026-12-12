@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  MapPin,
   Lock,
   Minus,
   Plus,
@@ -24,7 +23,6 @@ import type { CartItem, PaymentMethod } from '@ub/shared-types';
 import { AddressSheet } from '../../components/AddressSheet';
 import { CouponSheet } from '../../components/CouponSheet';
 import { PAYMENT_METHOD_LABEL, PaymentMethodSheet } from '../../components/PaymentMethodSheet';
-import { RazorpayModal, type RazorpaySuccessPayload } from '../../components/RazorpayModal';
 import { TabHeader } from '../../components/TabHeader';
 import { CartIcon } from '../../components/CartIcon';
 import {
@@ -35,12 +33,21 @@ import {
   useRemoveCoupon,
   useUpdateCartItem,
 } from '../../hooks/useCart';
+import { createLogger } from '../../lib/logger';
+import { openRazorpayCheckout, type RazorpaySuccessPayload } from '../../lib/razorpay';
 import { useLocationStore, type SelectedAddress } from '../../lib/store/locationStore';
 import { useAuthStore } from '../../lib/store/authStore';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
 import { useAddresses } from '../../hooks/useAddresses';
 import { addAddress } from '../../services/address.service';
 import { verifyPayment } from '../../services/payment.service';
+
+// Sticky checkout bar: black surface with white text and a white CTA.
+const BAR_BG = '#000000';
+const BAR_TEXT = '#FFFFFF';
+const BAR_MUTED = 'rgba(255,255,255,0.6)';
+
+const paymentLog = createLogger('Payment');
 
 export default function CartScreen() {
   const { colors } = useTheme();
@@ -87,10 +94,8 @@ export default function CartScreen() {
   const defaultMethod = paymentOptions?.defaultMethod || 'ONLINE';
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
 
-  // Razorpay Modal state
-  const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
-  const [activePaymentIntent, setActivePaymentIntent] = useState<any>(null);
-  const [activeBookingId, setActiveBookingId] = useState<string | null>(null);
+  // Native Razorpay checkout is open (button shows a spinner until it resolves).
+  const [isPaying, setIsPaying] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
 
   const user = useAuthStore((s) => s.user);
@@ -255,10 +260,38 @@ export default function CartScreen() {
             },
           });
         } else if (currentMethod === 'ONLINE' && res.paymentIntent) {
-          // Open Razorpay SDK modal
-          setActiveBookingId(res.bookingId);
-          setActivePaymentIntent(res.paymentIntent);
-          setRazorpayModalVisible(true);
+          // Never open the real Razorpay SDK with an unusable order — it crashes.
+          const { orderId, keyId } = res.paymentIntent;
+          if (!keyId || !orderId || orderId.startsWith('order_mock_')) {
+            paymentLog.error('Refusing to open Razorpay with an invalid payment intent', {
+              bookingId: res.bookingId,
+              orderId,
+              hasKeyId: !!keyId,
+            });
+            showToast(
+              'Online payment is not available right now. Please choose Cash on Delivery or try again later.',
+              'error',
+            );
+            return;
+          }
+          // Native Razorpay checkout
+          const bookingId = res.bookingId;
+          setIsPaying(true);
+          openRazorpayCheckout(res.paymentIntent, {
+            name: customerName,
+            contact: customerPhone,
+            email: user?.email ?? undefined,
+          })
+            .then((result) => {
+              if (result.status === 'success')
+                return handleRazorpaySuccess(bookingId, result.payload);
+              if (result.status === 'cancelled') {
+                showToast('Payment cancelled. You can retry or choose COD.', 'info');
+              } else {
+                showToast(result.message, 'error');
+              }
+            })
+            .finally(() => setIsPaying(false));
         }
       },
       onError: (err: any) => {
@@ -272,14 +305,11 @@ export default function CartScreen() {
     });
   };
 
-  const handleRazorpaySuccess = async (payload: RazorpaySuccessPayload) => {
-    setRazorpayModalVisible(false);
-    if (!activeBookingId) return;
-
+  const handleRazorpaySuccess = async (bookingId: string, payload: RazorpaySuccessPayload) => {
     setIsVerifyingPayment(true);
     try {
       const verifyRes = await verifyPayment({
-        bookingId: activeBookingId,
+        bookingId,
         razorpayOrderId: payload.razorpay_order_id,
         razorpayPaymentId: payload.razorpay_payment_id,
         razorpaySignature: payload.razorpay_signature,
@@ -299,7 +329,7 @@ export default function CartScreen() {
       router.replace({
         pathname: '/order-success',
         params: {
-          bookingId: activeBookingId,
+          bookingId,
           paymentMethod: 'ONLINE',
           grandTotal: cart?.pricing.grandTotal.toString() || '0',
         },
@@ -377,22 +407,16 @@ export default function CartScreen() {
           </Pressable>
         </View>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Change service address"
           onPress={() => addressSheetRef.current?.present()}
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          hitSlop={6}
         >
-          <View style={styles.addressLeft}>
-            <View style={[styles.addressIcon, { backgroundColor: colors.surfaceSubtle }]}>
-              <MapPin size={18} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text fontWeight="700" style={styles.addressLabel}>
-                {addressLabel}
-              </Text>
-              <Text numberOfLines={2} style={[styles.addressText, { color: colors.inkMuted }]}>
-                {addressText || 'No address selected. Tap to choose.'}
-              </Text>
-            </View>
-          </View>
+          <Text numberOfLines={1} style={[styles.addressLine, { color: colors.inkMuted }]}>
+            {addressText
+              ? `${addressLabel} · ${addressText}`
+              : 'No address selected. Tap to choose.'}
+          </Text>
         </Pressable>
 
         {/* Selected Services & Items */}
@@ -696,19 +720,14 @@ export default function CartScreen() {
       </KeyboardAwareScrollView>
 
       {/* Sticky Bottom Bar */}
-      <View
-        style={[
-          styles.bottomBar,
-          {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-            paddingBottom: spacing.sm,
-          },
-        ]}
-      >
+      <View style={[styles.bottomBar, { paddingBottom: spacing.sm }]}>
         <View>
-          <Text style={[styles.bottomAmountLabel, { color: colors.inkMuted }]}>Amount to Pay</Text>
-          <Text variant="heading" fontWeight="800" style={styles.bottomAmountValue}>
+          <Text style={[styles.bottomAmountLabel, { color: BAR_MUTED }]}>Amount to Pay</Text>
+          <Text
+            variant="heading"
+            fontWeight="800"
+            style={[styles.bottomAmountValue, { color: BAR_TEXT }]}
+          >
             {formatPrice(cart.pricing.grandTotal)}
           </Text>
           <Pressable
@@ -721,17 +740,18 @@ export default function CartScreen() {
             <Text
               fontWeight="500"
               numberOfLines={1}
-              style={[styles.paymentMethodLinkText, { color: colors.primary }]}
+              style={[styles.paymentMethodLinkText, { color: BAR_TEXT }]}
             >
               {PAYMENT_METHOD_LABEL[currentMethod]}
             </Text>
-            <ChevronRight size={14} color={colors.primary} />
+            <ChevronRight size={14} color={BAR_TEXT} />
           </Pressable>
         </View>
         <Button
           label={currentMethod === 'COD' ? 'Place Order with COD' : 'Pay & Book'}
           onPress={handleProceedToCheckout}
-          loading={isCheckingOut || isVerifyingPayment}
+          loading={isCheckingOut || isPaying || isVerifyingPayment}
+          variant="inverse"
           size="sm"
           fullWidth={false}
           style={styles.checkoutBtn}
@@ -751,23 +771,6 @@ export default function CartScreen() {
         onSelect={setSelectedPaymentMethod}
         isOnlineEnabled={!!paymentOptions?.isOnlineEnabled}
         isCodEnabled={!!paymentOptions?.isCodEnabled}
-      />
-
-      {/* Razorpay Checkout Modal */}
-      <RazorpayModal
-        visible={razorpayModalVisible}
-        paymentIntent={activePaymentIntent}
-        customerPhone={customerPhone}
-        customerName={customerName}
-        onSuccess={handleRazorpaySuccess}
-        onDismiss={() => {
-          setRazorpayModalVisible(false);
-          showToast('Payment cancelled. You can retry or choose COD.', 'info');
-        }}
-        onError={(err) => {
-          setRazorpayModalVisible(false);
-          showToast(err.message || 'Payment failed', 'error');
-        }}
       />
     </SafeAreaView>
   );
@@ -828,27 +831,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: spacing.md,
   },
-  addressLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
-  },
-  addressIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addressLabel: {
-    fontSize: 14,
-  },
-  addressText: {
-    fontSize: 12,
-    marginTop: 2,
+  addressLine: {
+    fontSize: 13,
   },
   addressHeaderRow: {
+    // First section: the scroll content's paddingTop already spaces it from the header.
+    marginTop: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1058,7 +1046,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    borderTopWidth: 1,
+    backgroundColor: BAR_BG,
     elevation: 10,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.1,

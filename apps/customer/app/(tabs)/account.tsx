@@ -9,6 +9,7 @@ import {
   LogOut,
   MapPin,
   Pencil,
+  RefreshCw,
   UserRound,
 } from 'lucide-react-native';
 import {
@@ -29,6 +30,9 @@ import { TabHeader } from '../../components/TabHeader';
 import { useAuthStore } from '../../lib/store/authStore';
 import { useLocationStore } from '../../lib/store/locationStore';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
+import { realName, useProfile } from '../../services/profile.service';
+import { checkForUpdateManually } from '../../lib/useOtaUpdates';
+import * as Updates from 'expo-updates';
 
 const PRIVACY_URL = 'https://ubcrew.in/privacy';
 const SUPPORT_EMAIL = 'support@ubcrew.in';
@@ -105,11 +109,42 @@ function OptionGroup({ title, children }: { title?: string; children: ReactNode 
 export default function AccountScreen() {
   const { colors } = useTheme();
   const addressSheetRef = useRef<TrueSheet>(null);
-  const user = useAuthStore((state) => state.user);
+  const storedUser = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  // Prefer the server copy (edits from another device show up), fall back to the stored user.
+  const profile = useProfile(isAuthenticated).data;
+  const user =
+    storedUser && profile
+      ? ({
+          ...storedUser,
+          name: realName(profile.fullName) || null,
+          email: profile.email,
+        } as typeof storedUser)
+      : storedUser;
   const logout = useAuthStore((state) => state.logout);
   const setAddress = useLocationStore((state) => state.setAddress);
   const resetOnboardingFlow = useOnboardingFlowStore((state) => state.reset);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    const result = await checkForUpdateManually();
+    setCheckingUpdate(false);
+    if (result === 'downloaded') {
+      Alert.alert('Update ready', 'A new version has been downloaded. Restart to use it.', [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Restart now', onPress: () => Updates.reloadAsync().catch(() => {}) },
+      ]);
+    } else if (result === 'up-to-date') {
+      Alert.alert('You’re up to date', 'You already have the latest version of the app.');
+    } else if (result === 'unavailable-in-dev') {
+      Alert.alert('Not available', 'Updates are only available in release builds.');
+    } else {
+      Alert.alert('Couldn’t check for updates', 'Check your internet connection and try again.');
+    }
+  };
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -139,10 +174,7 @@ export default function AccountScreen() {
     ]);
 
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      edges={['top', 'bottom']}
-    >
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
       <TabHeader title="Account" />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -174,10 +206,12 @@ export default function AccountScreen() {
             icon={<Pencil size={19} color={colors.inkMuted} />}
             label="Edit account details"
             onPress={() =>
-              Alert.alert(
-                'Coming soon',
-                'Account detail editing is not supported by the service yet.',
-              )
+              isAuthenticated
+                ? router.push('/account-edit')
+                : Alert.alert(
+                    'Sign in required',
+                    'Sign in with your phone number to edit your details.',
+                  )
             }
           />
           <AccountOption
@@ -203,6 +237,12 @@ export default function AccountScreen() {
             icon={<FileText size={19} color={colors.inkMuted} />}
             label="Privacy policy"
             onPress={() => Linking.openURL(PRIVACY_URL)}
+          />
+          <AccountOption
+            icon={<RefreshCw size={19} color={colors.inkMuted} />}
+            label="Check for updates"
+            onPress={handleCheckForUpdates}
+            loading={checkingUpdate}
           />
         </OptionGroup>
 

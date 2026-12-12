@@ -9,6 +9,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SplashScreen as SplashScreenView, ThemeProvider, ToastProvider } from '@ub/ui';
 import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../lib/store/authStore';
+import { useOtaUpdates } from '../lib/useOtaUpdates';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // no-op: fails harmlessly if already hidden
@@ -16,6 +17,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
+  useOtaUpdates();
   const isHydrating = useAuthStore((state) => state.isHydrating);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 

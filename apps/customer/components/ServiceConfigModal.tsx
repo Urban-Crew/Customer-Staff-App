@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -80,6 +81,32 @@ export function ServiceConfigModal({
     if (!sheet) return;
     (visible ? sheet.present() : sheet.dismiss()).catch(() => undefined);
   }, [visible]);
+
+  // Care-notes input sits at the very bottom of the body. Focusing it expands
+  // the sheet to full height (detent 1) and, once the keyboard is up, scrolls
+  // the body to the end so the input isn't hidden behind the keyboard/footer.
+  const scrollRef = React.useRef<ScrollView>(null);
+  const handleNotesFocus = () => {
+    sheetRef.current?.resize(1).catch(() => undefined);
+    const scrollToEnd = () => scrollRef.current?.scrollToEnd({ animated: true });
+    if (Keyboard.isVisible()) {
+      // Keyboard already open (e.g. refocus) — scroll right away.
+      scrollToEnd();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      sub.remove();
+      clearTimeout(fallback);
+      // Let the sheet resize settle before scrolling.
+      setTimeout(scrollToEnd, 150);
+    };
+    const sub = Keyboard.addListener('keyboardDidShow', finish);
+    // No soft keyboard (e.g. hardware keyboard) — don't leave the listener behind.
+    const fallback = setTimeout(finish, 800);
+  };
 
   React.useEffect(() => {
     if (service?.variants && service.variants.length > 0) {
@@ -180,9 +207,14 @@ export function ServiceConfigModal({
   return (
     <TrueSheet
       ref={sheetRef}
-      detents={['auto']}
+      // Opens at 'auto' (content height, capped below); index 1 = full height,
+      // used when the care-notes input is focused.
+      detents={['auto', 1]}
       maxContentHeight={windowHeight * 0.85}
       scrollable
+      scrollableOptions={{ keyboardScrollOffset: spacing.lg }}
+      // Lift the fixed Total / Add to Cart footer a little clear of the keyboard.
+      footerOptions={{ keyboardOffset: spacing.md }}
       cornerRadius={radii.squircle}
       backgroundColor={colors.background}
       onDidDismiss={() => {
@@ -242,7 +274,12 @@ export function ServiceConfigModal({
       footerStyle={{ backgroundColor: colors.background, paddingBottom: insets.bottom }}
     >
       {service ? (
-        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.body}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {isGrid ? (
             <>
               <Text style={[styles.helperText, { color: colors.inkMuted }]}>
@@ -458,6 +495,7 @@ export function ServiceConfigModal({
             placeholderTextColor={colors.inkFaint}
             multiline
             numberOfLines={2}
+            onFocus={handleNotesFocus}
             style={[
               styles.notesInput,
               {

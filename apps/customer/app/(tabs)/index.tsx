@@ -24,7 +24,11 @@ import { spacing, Text, useTheme } from '@ub/ui';
 import type { HomeHeaderConfig, HomeHeaderGradientDirection } from '@ub/shared-types';
 import type { SelectedAddress } from '../../lib/store/locationStore';
 import { AddressSheet } from '../../components/AddressSheet';
-import { FloatingCartBar } from '../../components/FloatingCartBar';
+import {
+  FLOATING_CART_BAR_HEIGHT,
+  FloatingCartBar,
+  useFloatingCartBarVisible,
+} from '../../components/FloatingCartBar';
 import { HomeSections } from '../../components/HomeSections';
 import { HomeSearchRow } from '../../components/HomeSearchRow';
 import { PromoBanners } from '../../components/PromoBanners';
@@ -82,6 +86,7 @@ function HeaderFill({
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const cartBarVisible = useFloatingCartBarVisible();
   const insets = useSafeAreaInsets();
   const { data: homeFeed, isLoading } = useHomeFeed();
   const selectedAddress = useLocationStore((s) => s.address);
@@ -171,7 +176,11 @@ export default function HomeScreen() {
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <Animated.ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            // Room for the floating cart bar so the last section can scroll above it.
+            cartBarVisible && { paddingBottom: FLOATING_CART_BAR_HEIGHT },
+          ]}
           onScroll={scrollHandler}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}

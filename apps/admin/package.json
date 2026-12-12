@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "babel-preset-expo": "~57.0.7",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -51,7 +52,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "update:preview": "eas update --channel preview --auto",
+    "update:production": "eas update --channel production --auto"
   },
   "private": true
 }

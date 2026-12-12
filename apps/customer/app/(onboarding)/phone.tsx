@@ -3,7 +3,7 @@ import { Linking, Text } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { OnboardingLayout, PhoneInput, useTheme, useToast } from '@ub/ui';
 import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
-import { describeOtpError, toE164 } from '../../lib/otp';
+import { describeOtpError, logAuthError, toE164 } from '../../lib/otp';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
 
 const TERMS_URL = 'https://ubcrew.in/terms';
@@ -35,6 +35,7 @@ export default function PhoneScreen() {
         router.push('/(onboarding)/otp');
       },
       onError: (err) => {
+        logAuthError('send-code', err, { phone: toE164(countryCode, phone) });
         showError(describeOtpError(err));
       },
     });

@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Button, OnboardingLayout, OtpInput, useTheme, useToast } from '@ub/ui';
 import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
-import { describeOtpError, toE164 } from '../../lib/otp';
+import { describeOtpError, logAuthError, toE164 } from '../../lib/otp';
 import { useAuthStore } from '../../lib/store/authStore';
 import { useLocationStore } from '../../lib/store/locationStore';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
@@ -105,11 +105,13 @@ export default function OtpScreen() {
               router.push('/(onboarding)/location-choice');
             }
           } catch (err) {
+            logAuthError('post-login', err, { phone: toE164(countryCode, phone) });
             release();
             showError(describeOtpError(err));
           }
         },
-        onError: () => {
+        onError: (err) => {
+          logAuthError('verify-code', err, { phone: toE164(countryCode, phone) });
           release();
           setOtp('');
         },
@@ -141,6 +143,7 @@ export default function OtpScreen() {
         showSuccess('Code resent via SMS.');
       },
       onError: (err) => {
+        logAuthError('resend-code', err, { phone: toE164(countryCode, phone) });
         showError(describeOtpError(err));
       },
     });

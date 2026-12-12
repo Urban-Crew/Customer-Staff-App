@@ -84,3 +84,17 @@ export interface AddEmailRequest {
   email: string;
   marketingOptIn: boolean;
 }
+
+// --- Customer profile (GET / PATCH /api/v1/customer/profile) ---------------
+
+export interface CustomerProfile {
+  id: string;
+  fullName: string;
+  email: string | null;
+}
+
+/** Send only the fields that changed; the API rejects an empty patch. */
+export interface UpdateProfileRequest {
+  fullName?: string;
+  email?: string;
+}

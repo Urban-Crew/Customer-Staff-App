@@ -171,10 +171,7 @@ export default function BookingsScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      edges={['top', 'bottom']}
-    >
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
       <TabHeader title="Bookings" />
 
       {isLoading ? (

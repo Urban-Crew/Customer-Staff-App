@@ -18,6 +18,21 @@ const useCartBarDismissal = create<{
   dismiss: (key) => set({ dismissedKey: key }),
 }));
 
+/** Height of the bar's tappable row — screens pad their scroll content by this when it overlays them. */
+export const FLOATING_CART_BAR_HEIGHT = 52;
+
+/**
+ * Whether the floating cart bar is showing (cart has items and the user hasn't
+ * dismissed it for this cart state). Screens where it overlays content use this
+ * to add bottom padding so their last item can scroll above it.
+ */
+export function useFloatingCartBarVisible(): boolean {
+  const { data: cart } = useCart();
+  const dismissedKey = useCartBarDismissal((s) => s.dismissedKey);
+  if (!cart || cart.itemCount === 0) return false;
+  return dismissedKey !== `${cart.itemCount}:${cart.pricing.grandTotal}`;
+}
+
 interface FloatingCartBarProps {
   /**
    * True on tab screens: overlays content, flush on top of the bottom tab bar.
@@ -30,13 +45,12 @@ export function FloatingCartBar({ aboveTabBar = false }: FloatingCartBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { data: cart } = useCart();
-  const dismissedKey = useCartBarDismissal((s) => s.dismissedKey);
+  const visible = useFloatingCartBarVisible();
   const dismiss = useCartBarDismissal((s) => s.dismiss);
 
-  if (!cart || cart.itemCount === 0) return null;
+  if (!visible || !cart) return null;
 
   const cartKey = `${cart.itemCount}:${cart.pricing.grandTotal}`;
-  if (dismissedKey === cartKey) return null;
 
   return (
     <View
@@ -83,7 +97,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 99 },
   main: {
     flex: 1,
-    minHeight: 52,
+    minHeight: FLOATING_CART_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "customer",
+    "name": "UbCrew",
     "slug": "customer",
     "version": "1.0.0",
     "scheme": "ub-customer",
@@ -67,6 +67,14 @@
       "eas": {
         "projectId": "6b26b40d-066d-4258-9aad-831c45b1d2fc"
       }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6b26b40d-066d-4258-9aad-831c45b1d2fc",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
