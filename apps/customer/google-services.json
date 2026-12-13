@@ -7,6 +7,25 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:183155964021:android:c2e6f512bcf72dd58fa03c",
+        "android_client_info": {
+          "package_name": "com.ubc.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBzw1JR_uPxTSq6QOEv84TKeXljUjWoRaI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:183155964021:android:59f328a783f4047d8fa03c",
         "android_client_info": {
           "package_name": "com.ubcrew.app"

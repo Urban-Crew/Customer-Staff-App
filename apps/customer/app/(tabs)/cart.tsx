@@ -220,12 +220,27 @@ export default function CartScreen() {
           });
           finalAddressId = newAddr.id;
           setSelectedAddress(newAddr);
-        } catch {
-          // If geofence/zone fails or backend fallback is needed:
-          finalAddressId = '00000000-0000-0000-0000-000000000000';
+        } catch (err: any) {
+          const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            'Could not save this address. Please select a serviceable saved address.';
+          Alert.alert('Service Address Required', msg, [
+            { text: 'Choose Address', onPress: () => addressSheetRef.current?.present() },
+            { text: 'OK', style: 'cancel' },
+          ]);
+          return;
         }
       } else {
-        finalAddressId = '00000000-0000-0000-0000-000000000000';
+        Alert.alert(
+          'Service Address Required',
+          'Please select or add a saved service address with valid coordinates.',
+          [
+            { text: 'Choose Address', onPress: () => addressSheetRef.current?.present() },
+            { text: 'Cancel', style: 'cancel' },
+          ],
+        );
+        return;
       }
     }
 

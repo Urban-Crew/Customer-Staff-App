@@ -24,8 +24,21 @@ export interface PlatformFeeBreakdown {
 export interface CartCoupon {
   code: string;
   title: string;
-  discountType: 'PERCENTAGE' | 'FIXED';
+  discountType: 'PERCENTAGE' | 'FIXED' | 'FLAT';
   discountValue: number;
+}
+
+export interface AvailableCoupon {
+  id: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  discountType: 'PERCENTAGE' | 'FLAT';
+  discountValue: number;
+  maxDiscount?: number | null;
+  minOrder: number;
+  firstOrderOnly: boolean;
+  endsAt: string;
 }
 
 export interface CartItemOption {

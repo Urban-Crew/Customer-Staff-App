@@ -51,6 +51,8 @@ export interface Service {
   addons?: ServiceAddon[];
   /** Average rating out of 5, when the API provides one. */
   rating?: number;
+  /** Number of published reviews, when the API provides one. */
+  ratingCount?: number;
   /** Flags the service for the "Top Rated" badge, when the API provides one. */
   topRated?: boolean;
 }

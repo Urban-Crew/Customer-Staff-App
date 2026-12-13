@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddToCartPayload,
+  AvailableCoupon,
   Cart,
   CartCheckoutPayload,
   CheckoutResponse,
@@ -15,6 +16,7 @@ import {
   clearCart,
   getCart,
   getPaymentOptions,
+  listAvailableCoupons,
   removeCartItem,
   removeCoupon,
   updateCartItem,
@@ -22,6 +24,17 @@ import {
 
 export const CART_QUERY_KEY = ['cart'] as const;
 export const PAYMENT_OPTIONS_QUERY_KEY = ['cart', 'payment-options'] as const;
+export const AVAILABLE_COUPONS_QUERY_KEY = ['cart', 'coupons'] as const;
+
+export function useAvailableCoupons() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery<AvailableCoupon[]>({
+    queryKey: AVAILABLE_COUPONS_QUERY_KEY,
+    queryFn: listAvailableCoupons,
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+}
 
 export function useCart() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);

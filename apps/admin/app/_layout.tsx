@@ -44,7 +44,9 @@ export default function RootLayout() {
               <QueryClientProvider client={queryClient}>
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Protected guard={isAuthenticated}>
-                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="job-detail" />
+                    <Stack.Screen name="kyc" />
                   </Stack.Protected>
                   <Stack.Protected guard={!isAuthenticated}>
                     <Stack.Screen name="login" />

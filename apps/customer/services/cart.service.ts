@@ -1,5 +1,6 @@
 import type {
   Cart,
+  AvailableCoupon,
   AddToCartPayload,
   UpdateCartItemPayload,
   CartCheckoutPayload,
@@ -33,6 +34,11 @@ export async function removeCartItem(itemId: string): Promise<Cart> {
 
 export async function clearCart(): Promise<void> {
   await apiClient.delete('/api/v1/cart/clear');
+}
+
+export async function listAvailableCoupons(): Promise<AvailableCoupon[]> {
+  const { data } = await apiClient.get<AvailableCoupon[]>('/api/v1/cart/coupons');
+  return data;
 }
 
 export async function applyCoupon(code: string): Promise<Cart> {

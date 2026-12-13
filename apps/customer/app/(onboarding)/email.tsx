@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Checkbox, Input, OnboardingLayout, useToast } from '@ub/ui';
+import { apiClient } from '../../lib/apiClient';
 import { createLogger } from '../../lib/logger';
 import { useUpdateProfile } from '../../services/profile.service';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
@@ -22,7 +23,12 @@ export default function EmailScreen() {
     save.mutate(
       { email: email.trim() },
       {
-        onSuccess: () => router.push('/(onboarding)/location-choice'),
+        onSuccess: () => {
+          apiClient
+            .patch('/api/v1/notification/preferences', { smsAlerts: marketingOptIn })
+            .catch(() => {});
+          router.push('/(onboarding)/location-choice');
+        },
         onError: (err) => {
           log.error('Saving onboarding email failed', { message: err.message });
           const message = (err as { response?: { data?: { message?: unknown } } }).response?.data

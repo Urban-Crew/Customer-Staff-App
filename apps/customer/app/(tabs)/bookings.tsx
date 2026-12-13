@@ -55,10 +55,12 @@ export default function BookingsScreen() {
     const isCod = item.paymentMethod === 'COD';
 
     return (
-      <View
-        style={[
+      <Pressable
+        onPress={() => router.push({ pathname: '/booking-detail', params: { id: item.id } })}
+        style={({ pressed }) => [
           styles.bookingCard,
           { backgroundColor: colors.surface, borderColor: colors.border },
+          pressed && { opacity: 0.8 },
         ]}
       >
         {/* Top Header */}
@@ -162,11 +164,14 @@ export default function BookingsScreen() {
               </Text>
             </Text>
           </View>
-          <Text variant="heading" fontWeight="800" style={styles.totalAmount}>
-            {item.grandTotal ? formatPrice(item.grandTotal) : '—'}
-          </Text>
+          <View style={styles.footerRight}>
+            <Text variant="heading" fontWeight="800" style={styles.totalAmount}>
+              {item.grandTotal ? formatPrice(item.grandTotal) : '—'}
+            </Text>
+            <ChevronRight size={16} color={colors.inkFaint} />
+          </View>
         </View>
-      </View>
+      </Pressable>
     );
   };
 
@@ -356,6 +361,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderTopWidth: 1,
     paddingTop: spacing.sm,
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   paymentMethodPill: {},
   paymentMethodText: {
