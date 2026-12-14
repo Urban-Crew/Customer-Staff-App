@@ -21,7 +21,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ubc.admin",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "config": {
+        "googleMaps": {
+          "apiKey": "YOUR_GOOGLE_MAPS_ANDROID_API_KEY"
+        }
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -52,14 +57,14 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "39bea44e-ac92-4413-bda6-e9fce5e9332c"
+        "projectId": "b7a3ad75-ff4b-46c8-993c-862fc4166afa"
       }
     },
     "runtimeVersion": {
-      "policy": "fingerprint"
+      "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/39bea44e-ac92-4413-bda6-e9fce5e9332c",
+      "url": "https://u.expo.dev/b7a3ad75-ff4b-46c8-993c-862fc4166afa",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     }

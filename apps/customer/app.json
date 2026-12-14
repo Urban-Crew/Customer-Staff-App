@@ -65,14 +65,14 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "6b26b40d-066d-4258-9aad-831c45b1d2fc"
+        "projectId": "98e381d2-a77c-4017-836a-436f86351ce9"
       }
     },
     "runtimeVersion": {
-      "policy": "fingerprint"
+      "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/6b26b40d-066d-4258-9aad-831c45b1d2fc",
+      "url": "https://u.expo.dev/98e381d2-a77c-4017-836a-436f86351ce9",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     }
