@@ -23,34 +23,14 @@ import { Button, cardStyle, radii, spacing, Text, useTheme, formatPrice } from '
 import { useMyBookings } from '../../hooks/useBookings';
 import type { BookingDetails } from '../../services/booking.service';
 import { TabHeader } from '../../components/TabHeader';
+import { getCustomerBookingStatus } from '../../lib/bookingStatus';
 
 export default function BookingsScreen() {
   const { colors } = useTheme();
   const { data: bookings, isLoading, refetch, isRefetching } = useMyBookings();
 
-  const getStatusConfig = (state: string) => {
-    switch (state) {
-      case 'PENDING_PAYMENT':
-        return { label: 'Payment Pending', bg: '#fef3c7', text: '#92400e' };
-      case 'BROADCASTING':
-        return { label: 'Finding Caregiver...', bg: '#e0f2fe', text: '#0369a1' };
-      case 'ASSIGNED':
-        return { label: 'Caregiver Assigned', bg: '#dcfce7', text: '#15803d' };
-      case 'ARRIVED':
-        return { label: 'At Doorstep', bg: '#ccfbf1', text: '#0f766e' };
-      case 'ACTIVE':
-        return { label: 'Care in Progress', bg: '#e0e7ff', text: '#4338ca' };
-      case 'COMPLETED':
-        return { label: 'Completed', bg: '#f1f5f9', text: '#475569' };
-      case 'CANCELLED':
-        return { label: 'Cancelled', bg: '#fee2e2', text: '#b91c1c' };
-      default:
-        return { label: state, bg: '#f1f5f9', text: '#475569' };
-    }
-  };
-
   const renderBookingItem = ({ item }: { item: BookingDetails }) => {
-    const statusConfig = getStatusConfig(item.state);
+    const statusConfig = getCustomerBookingStatus(item.state);
     const isPaid = item.paymentStatus === 'PAID';
     const isCod = item.paymentMethod === 'COD';
 

@@ -29,9 +29,9 @@ import {
   useCancelBooking,
   useDeclineCrew,
   useGenerateLeaveOtp,
-  useGenerateStartOtp,
 } from '../hooks/useBookings';
 import { useSubmitReview } from '../services/review.service';
+import { getCustomerBookingStatus } from '../lib/bookingStatus';
 
 const STEPS = ['BROADCASTING', 'ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ACTIVE', 'COMPLETED'] as const;
 
@@ -64,13 +64,11 @@ export default function BookingDetailScreen() {
   const { data: booking, isLoading, isRefetching, refetch } = useBookingDetails(bookingId);
   const declineCrew = useDeclineCrew(bookingId);
   const cancelBooking = useCancelBooking(bookingId);
-  const generateStartOtp = useGenerateStartOtp(bookingId);
   const generateLeaveOtp = useGenerateLeaveOtp(bookingId);
   const submitReview = useSubmitReview(bookingId);
 
   const [showDeclineBox, setShowDeclineBox] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-  const [startOtpOverride, setStartOtpOverride] = useState<string | null>(null);
   const [leaveOtp, setLeaveOtp] = useState<{ code: string; expiresInSeconds: number } | null>(null);
 
   const [reviewingItemId, setReviewingItemId] = useState<string | null>(null);
@@ -81,17 +79,30 @@ export default function BookingDetailScreen() {
   const handleDecline = () => {
     const trimmed = declineReason.trim();
     if (!trimmed) {
-      showError('Please enter a reason for declining');
+      showError('Please enter a reason for requesting a replacement');
       return;
     }
-    declineCrew.mutate(trimmed, {
-      onSuccess: () => {
-        setShowDeclineBox(false);
-        setDeclineReason('');
-        showSuccess('Caregiver declined. You can re-broadcast from ops or book again.');
-      },
-      onError: (err) => showError(err.message || 'Could not decline caregiver'),
-    });
+    Alert.alert(
+      'Request a different partner?',
+      'Your current partner will be unassigned and our team will assign a replacement.',
+      [
+        { text: 'Keep Partner', style: 'cancel' },
+        {
+          text: 'Confirm Request',
+          style: 'destructive',
+          onPress: () => {
+            declineCrew.mutate(trimmed, {
+              onSuccess: () => {
+                setShowDeclineBox(false);
+                setDeclineReason('');
+                showSuccess('Replacement requested. Our team will assign another partner.');
+              },
+              onError: (err) => showError(err.message || 'Could not request replacement'),
+            });
+          },
+        },
+      ],
+    );
   };
 
   const handleCancel = () => {
@@ -108,16 +119,6 @@ export default function BookingDetailScreen() {
         },
       },
     ]);
-  };
-
-  const handleRegenerateStartOtp = () => {
-    generateStartOtp.mutate(undefined, {
-      onSuccess: (res) => {
-        setStartOtpOverride(res.startOtp);
-        showSuccess('Generated a fresh 4-digit Start Code.');
-      },
-      onError: (err) => showError(err.message || 'Could not refresh start code'),
-    });
   };
 
   const handleGenerateLeaveOtp = () => {
@@ -195,9 +196,17 @@ export default function BookingDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-              <View style={[styles.pill, { backgroundColor: colors.surfaceSubtle }]}>
-                <Text fontWeight="700" style={{ fontSize: 11, color: colors.ink }}>
-                  {booking.state}
+              <View
+                style={[
+                  styles.pill,
+                  { backgroundColor: getCustomerBookingStatus(booking.state).bg },
+                ]}
+              >
+                <Text
+                  fontWeight="700"
+                  style={{ fontSize: 11, color: getCustomerBookingStatus(booking.state).text }}
+                >
+                  {getCustomerBookingStatus(booking.state).label}
                 </Text>
               </View>
             </View>
@@ -216,9 +225,10 @@ export default function BookingDetailScreen() {
                         ]}
                       />
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={{
                           fontSize: 9,
+                          lineHeight: 12,
                           color: done ? colors.primary : colors.inkFaint,
                           textAlign: 'center',
                         }}
@@ -277,27 +287,20 @@ export default function BookingDetailScreen() {
           {(booking.state === 'ASSIGNED' ||
             booking.state === 'EN_ROUTE' ||
             booking.state === 'ARRIVED') &&
-          (startOtpOverride || booking.startOtp) ? (
+          booking.startOtp ? (
             <View
               style={[
                 styles.card,
                 { backgroundColor: colors.surface, borderColor: colors.primary },
               ]}
             >
-              <View style={styles.rowBetween}>
-                <View style={styles.rowGapSm}>
-                  <KeyRound size={18} color={colors.primary} />
-                  <Text fontWeight="700" style={{ fontSize: 15, color: colors.ink }}>
-                    {booking.state === 'ARRIVED'
-                      ? 'Partner Reached — Share Start Code'
-                      : 'Job Start Code'}
-                  </Text>
-                </View>
-                <Pressable onPress={handleRegenerateStartOtp} disabled={generateStartOtp.isPending}>
-                  <Text fontWeight="600" style={{ fontSize: 12, color: colors.primary }}>
-                    {generateStartOtp.isPending ? 'Refreshing...' : 'New Code'}
-                  </Text>
-                </Pressable>
+              <View style={styles.rowGapSm}>
+                <KeyRound size={18} color={colors.primary} />
+                <Text fontWeight="700" style={{ fontSize: 15, color: colors.ink }}>
+                  {booking.state === 'ARRIVED'
+                    ? 'Partner Reached — Share Start Code'
+                    : 'Job Start Code'}
+                </Text>
               </View>
               <Text style={{ fontSize: 13, color: colors.inkMuted }}>
                 Share this 4-digit code with your UbCrew partner only after they reach your location
@@ -310,55 +313,13 @@ export default function BookingDetailScreen() {
                     fontWeight="800"
                     style={{ fontSize: 28, letterSpacing: 8, color: colors.primary }}
                   >
-                    {startOtpOverride || booking.startOtp}
+                    {booking.startOtp}
                   </Text>
                   <Text style={{ fontSize: 11, color: colors.inkMuted }}>
                     Single-use arrival verification code
                   </Text>
                 </View>
               </View>
-            </View>
-          ) : null}
-
-          {/* Arrival Actions / Decline option */}
-          {booking.state === 'ARRIVED' ? (
-            <View
-              style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            >
-              <Text style={{ fontSize: 13, color: colors.inkMuted }}>
-                Verify your partner at the door before sharing the Start Code above.
-              </Text>
-              <View style={styles.actionRow}>
-                <Button
-                  label="Decline Partner"
-                  variant="secondary"
-                  onPress={() => setShowDeclineBox((v) => !v)}
-                />
-              </View>
-              {showDeclineBox ? (
-                <View style={styles.declineBox}>
-                  <TextInput
-                    value={declineReason}
-                    onChangeText={setDeclineReason}
-                    placeholder="Reason for declining (e.g. missing ID card)"
-                    placeholderTextColor={colors.placeholder}
-                    style={[
-                      styles.textArea,
-                      {
-                        borderColor: colors.border,
-                        backgroundColor: colors.inputBg,
-                        color: colors.ink,
-                      },
-                    ]}
-                    multiline
-                  />
-                  <Button
-                    label="Confirm Decline"
-                    onPress={handleDecline}
-                    loading={declineCrew.isPending}
-                  />
-                </View>
-              ) : null}
             </View>
           ) : null}
 
@@ -403,13 +364,14 @@ export default function BookingDetailScreen() {
                     </Text>
                   </View>
                 </View>
-              ) : null}
-              <Button
-                label="Generate New End Code"
-                variant="secondary"
-                onPress={handleGenerateLeaveOtp}
-                loading={generateLeaveOtp.isPending}
-              />
+              ) : (
+                <Button
+                  label="Generate End Code"
+                  variant="secondary"
+                  onPress={handleGenerateLeaveOtp}
+                  loading={generateLeaveOtp.isPending}
+                />
+              )}
             </View>
           ) : null}
 
@@ -616,6 +578,51 @@ export default function BookingDetailScreen() {
               </Text>
             </Pressable>
           ) : null}
+
+          {booking.state === 'ARRIVED' ? (
+            <View
+              style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Pressable onPress={() => setShowDeclineBox((v) => !v)}>
+                <Text
+                  fontWeight="600"
+                  style={{ fontSize: 13, color: colors.inkMuted, textAlign: 'center' }}
+                >
+                  {showDeclineBox
+                    ? 'Hide Issue Form'
+                    : 'Issue with partner at the door? Request replacement'}
+                </Text>
+              </Pressable>
+              {showDeclineBox ? (
+                <View style={styles.declineBox}>
+                  <Text style={{ fontSize: 12, color: colors.inkMuted }}>
+                    Only use this if the partner does not match their profile or cannot verify ID.
+                  </Text>
+                  <TextInput
+                    value={declineReason}
+                    onChangeText={setDeclineReason}
+                    placeholder="Describe the issue (e.g. missing ID card)"
+                    placeholderTextColor={colors.placeholder}
+                    style={[
+                      styles.textArea,
+                      {
+                        borderColor: colors.border,
+                        backgroundColor: colors.inputBg,
+                        color: colors.ink,
+                      },
+                    ]}
+                    multiline
+                  />
+                  <Button
+                    label="Request Replacement Partner"
+                    variant="secondary"
+                    onPress={handleDecline}
+                    loading={declineCrew.isPending}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -644,7 +651,7 @@ const styles = StyleSheet.create({
   rowGapSm: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
   stepper: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs },
-  stepItem: { flex: 1, alignItems: 'center', gap: 4 },
+  stepItem: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 2 },
   stepDot: { width: 10, height: 10, borderRadius: 5 },
   avatar: {
     width: 38,

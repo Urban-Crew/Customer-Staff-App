@@ -34,8 +34,7 @@ export default function OrderSuccessScreen() {
           Booking Placed!
         </Text>
         <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
-          Your service booking has been confirmed and is now broadcasting to nearby certified
-          caregivers.
+          Your booking is confirmed. We&apos;re assigning a verified caregiver for your service.
         </Text>
 
         {/* Order Details Card */}
@@ -56,7 +55,7 @@ export default function OrderSuccessScreen() {
                 fontWeight="700"
                 style={[styles.badgeText, { color: isOnline ? '#166534' : '#92400e' }]}
               >
-                {isOnline ? 'PAID ONLINE (Razorpay)' : 'CASH ON DELIVERY (Pending)'}
+                {isOnline ? 'Paid Online' : 'Pay on Delivery'}
               </Text>
             </View>
           </View>
@@ -74,7 +73,7 @@ export default function OrderSuccessScreen() {
           <View style={styles.statusRow}>
             <Clock size={16} color={colors.primary} />
             <Text style={[styles.statusText, { color: colors.ink }]}>
-              Status: <Text fontWeight="700">Broadcasting to candidate crew</Text>
+              Status: <Text fontWeight="700">Assigning a caregiver</Text>
             </Text>
           </View>
 

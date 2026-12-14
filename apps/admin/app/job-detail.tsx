@@ -104,10 +104,10 @@ export default function PartnerJobDetailScreen() {
       });
 
       if (res.arrived) {
-        showSuccess('Arrival confirmed! Exact customer address & phone unlocked.');
+        showSuccess('Arrival confirmed! Customer has been notified.');
       } else {
         showError(
-          'You seem away from the customer address. Move closer or tap "Reached Customer Location" below.',
+          'You seem away from the customer address. Move closer or tap "Mark Reached manually" below.',
         );
       }
     } catch (err: any) {
@@ -336,6 +336,7 @@ export default function PartnerJobDetailScreen() {
                   maxLength={4}
                   style={[
                     styles.otpInput,
+                    startOtpInput.length > 0 && styles.otpInputFilled,
                     {
                       borderColor: colors.border,
                       backgroundColor: colors.inputBg,
@@ -351,7 +352,7 @@ export default function PartnerJobDetailScreen() {
               </View>
 
               <Button
-                label="Reached Building — Unlock Flat & Phone"
+                label="Reached Customer Location"
                 variant="secondary"
                 onPress={handleConfirmArrival}
                 loading={checkingGps || checkArrival.isPending}
@@ -403,6 +404,7 @@ export default function PartnerJobDetailScreen() {
                 maxLength={4}
                 style={[
                   styles.otpInput,
+                  startOtpInput.length > 0 && styles.otpInputFilled,
                   {
                     borderColor: colors.border,
                     backgroundColor: colors.inputBg,
@@ -466,6 +468,7 @@ export default function PartnerJobDetailScreen() {
                 maxLength={4}
                 style={[
                   styles.otpInput,
+                  leaveOtpInput.length > 0 && styles.otpInputFilled,
                   {
                     borderColor: colors.border,
                     backgroundColor: colors.inputBg,
@@ -648,8 +651,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    fontSize: 14,
+    letterSpacing: 0,
+    textAlign: 'center',
+  },
+  otpInputFilled: {
     fontSize: 18,
     letterSpacing: 6,
-    textAlign: 'center',
   },
 });
