@@ -46,6 +46,7 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const verificationId = useRef<string | null>(null);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -54,16 +55,43 @@ export default function LoginScreen() {
   }, [secondsLeft]);
 
   const finish = async (id: string, otp: string) => {
-    const idToken = await confirmPhoneCode(id, otp);
-    await loginWithFirebase(idToken);
-    router.replace('/');
+    if (verifyingRef.current) return;
+    verifyingRef.current = true;
+    try {
+      const idToken = await confirmPhoneCode(id, otp);
+      await loginWithFirebase(idToken);
+      router.replace('/');
+    } finally {
+      verifyingRef.current = false;
+    }
+  };
+
+  const handleAutoVerified = async (autoResult: {
+    verificationId: string;
+    autoCode: string | null;
+  }) => {
+    if (verifyingRef.current) return;
+    verificationId.current = autoResult.verificationId;
+    if (autoResult.autoCode) setCode(autoResult.autoCode);
+    setBusy(true);
+    setError(null);
+    try {
+      await finish(autoResult.verificationId, autoResult.autoCode ?? '');
+    } catch (err) {
+      setCode('');
+      setError(describeError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const send = async (forceResend = false) => {
     setBusy(true);
     setError(null);
     try {
-      const result = await sendPhoneCode(toE164(countryCode, phone), forceResend);
+      const result = await sendPhoneCode(toE164(countryCode, phone), forceResend, (autoResult) => {
+        void handleAutoVerified(autoResult);
+      });
       verificationId.current = result.verificationId;
       if (result.autoVerified) {
         await finish(result.verificationId, result.autoCode ?? '');

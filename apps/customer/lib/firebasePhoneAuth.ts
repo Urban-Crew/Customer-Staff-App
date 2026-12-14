@@ -19,17 +19,76 @@ export interface PhoneVerification {
   autoCode: string | null;
 }
 
-/** Sends (or, with forceResend, re-sends) the SMS code via Firebase Phone Auth. */
-export async function sendPhoneCode(
-  phoneE164: string,
-  forceResend = false,
-): Promise<PhoneVerification> {
-  const snapshot = await verifyPhoneNumber(getAuth(), phoneE164, forceResend);
-  return {
-    verificationId: snapshot.verificationId,
-    autoVerified: snapshot.state === 'verified',
-    autoCode: snapshot.code ?? null,
+type AutoVerifiedListener = (verification: PhoneVerification) => void;
+
+const autoVerifiedListeners = new Set<AutoVerifiedListener>();
+let pendingAutoVerification: PhoneVerification | null = null;
+
+/**
+ * Subscribes to delayed Android SMS auto-verification events that arrive after
+ * `sendPhoneCode` has already resolved on `sent` and navigated to the OTP screen.
+ */
+export function subscribeAutoVerified(listener: AutoVerifiedListener): () => void {
+  autoVerifiedListeners.add(listener);
+  if (pendingAutoVerification) {
+    const buffered = pendingAutoVerification;
+    pendingAutoVerification = null;
+    listener(buffered);
+  }
+  return () => {
+    autoVerifiedListeners.delete(listener);
   };
+}
+
+/**
+ * Sends (or, with forceResend, re-sends) the SMS code via Firebase Phone Auth.
+ * Resolves immediately once the code is sent so the UI can open the OTP screen,
+ * and notifies listeners if Android auto-retrieves the SMS afterwards.
+ */
+export function sendPhoneCode(phoneE164: string, forceResend = false): Promise<PhoneVerification> {
+  pendingAutoVerification = null;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+
+    verifyPhoneNumber(getAuth(), phoneE164, forceResend).on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.state === 'sent' || snapshot.state === 'timeout') {
+          finish(() =>
+            resolve({
+              verificationId: snapshot.verificationId,
+              autoVerified: false,
+              autoCode: null,
+            }),
+          );
+        } else if (snapshot.state === 'verified') {
+          const payload: PhoneVerification = {
+            verificationId: snapshot.verificationId,
+            autoVerified: true,
+            autoCode: snapshot.code ?? null,
+          };
+          if (!settled) {
+            finish(() => resolve(payload));
+          } else if (autoVerifiedListeners.size > 0) {
+            autoVerifiedListeners.forEach((cb) => cb(payload));
+          } else {
+            pendingAutoVerification = payload;
+          }
+        } else if (snapshot.state === 'error') {
+          finish(() => reject(snapshot.error ?? new Error('Phone verification failed.')));
+        }
+      },
+      (err) => {
+        finish(() => reject(err));
+      },
+    );
+  });
 }
 
 /**

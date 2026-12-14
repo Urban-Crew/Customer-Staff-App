@@ -25,7 +25,10 @@ export default function ServiceDetailScreen() {
   const [configOpen, setConfigOpen] = useState(false);
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
+    <SafeAreaView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
+    >
       <TabHeader title="Service details" />
       {isLoading ? (
         <View style={styles.center}>

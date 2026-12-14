@@ -67,16 +67,36 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
-    // Best-effort server-side revoke; local sign-out happens regardless.
-    await apiClient.post('/api/v1/auth/logout', {}).catch(() => {});
-    await secureTokenStorage.setTokens(null);
-    await AsyncStorage.removeItem(USER_STORAGE_KEY);
-    set({ user: null, isAuthenticated: false });
+    if (logoutInFlight) return logoutInFlight;
+
+    logoutInFlight = (async () => {
+      try {
+        const tokens = await secureTokenStorage.getTokens();
+        if (tokens?.accessToken) {
+          // Best-effort server-side revoke only when we actually have a token.
+          await apiClient.post('/api/v1/auth/logout', {}).catch(() => {});
+        }
+      } finally {
+        await clearLocalSession();
+        logoutInFlight = null;
+      }
+    })();
+
+    return logoutInFlight;
   },
 }));
 
+let logoutInFlight: Promise<void> | null = null;
+
+async function clearLocalSession(): Promise<void> {
+  await secureTokenStorage.setTokens(null);
+  await AsyncStorage.removeItem(USER_STORAGE_KEY);
+  useAuthStore.setState({ user: null, isAuthenticated: false });
+}
+
 // A refresh failure in the api client (see lib/apiClient.ts) means the
-// session is no longer valid — drop the app back to a logged-out state.
+// session is no longer valid — drop the app back to a logged-out state
+// without calling /api/v1/auth/logout (which would 401 and re-trigger failure).
 setAuthFailureListener(() => {
-  useAuthStore.getState().logout();
+  void clearLocalSession();
 });

@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { Briefcase, IndianRupee, Radio, User } from 'lucide-react-native';
 import { useTheme } from '@ub/ui';
@@ -7,9 +9,11 @@ import { useCrewProfile, useMyJobs } from '../../hooks/useStaff';
 import { pingLocation } from '../../services/staff.service';
 
 const IN_FLIGHT_STATES = new Set(['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ACTIVE']);
+const BASE_TAB_BAR_HEIGHT = 58;
 
 export default function StaffTabsLayout() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { data: profile } = useCrewProfile();
   const { data: jobs } = useMyJobs();
 
@@ -53,9 +57,13 @@ export default function StaffTabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 62,
-          paddingBottom: 8,
           paddingTop: 6,
+          ...(Platform.OS === 'android'
+            ? {
+                height: BASE_TAB_BAR_HEIGHT + insets.bottom,
+                paddingBottom: Math.max(insets.bottom, 8),
+              }
+            : null),
         },
       }}
     >

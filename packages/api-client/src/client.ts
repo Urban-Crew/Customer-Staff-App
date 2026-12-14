@@ -105,8 +105,16 @@ export function createApiClient(config: ApiClientConfig): AxiosInstance {
     },
     async (error: AxiosError) => {
       const originalRequest = error.config as RetriableRequestConfig | undefined;
+      const requestUrl = originalRequest?.url ?? '';
+      const isAuthTeardownOrRefresh =
+        requestUrl.includes('/auth/logout') || requestUrl.includes('/auth/token/refresh');
 
-      if (error.response?.status !== 401 || !originalRequest || originalRequest._retry) {
+      if (
+        error.response?.status !== 401 ||
+        !originalRequest ||
+        originalRequest._retry ||
+        isAuthTeardownOrRefresh
+      ) {
         return Promise.reject(error);
       }
 

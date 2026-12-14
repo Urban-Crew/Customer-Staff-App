@@ -19,17 +19,55 @@ export interface PhoneVerification {
   autoCode: string | null;
 }
 
-/** Sends (or, with forceResend, re-sends) the SMS code via Firebase Phone Auth. */
-export async function sendPhoneCode(
+/**
+ * Sends (or, with forceResend, re-sends) the SMS code via Firebase Phone Auth.
+ * Resolves immediately once the code is sent so the UI can open the OTP screen,
+ * and invokes `onAutoVerified` if Android auto-retrieves the SMS afterwards.
+ */
+export function sendPhoneCode(
   phoneE164: string,
   forceResend = false,
+  onAutoVerified?: (verification: PhoneVerification) => void,
 ): Promise<PhoneVerification> {
-  const snapshot = await verifyPhoneNumber(getAuth(), phoneE164, forceResend);
-  return {
-    verificationId: snapshot.verificationId,
-    autoVerified: snapshot.state === 'verified',
-    autoCode: snapshot.code ?? null,
-  };
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+
+    verifyPhoneNumber(getAuth(), phoneE164, forceResend).on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.state === 'sent' || snapshot.state === 'timeout') {
+          finish(() =>
+            resolve({
+              verificationId: snapshot.verificationId,
+              autoVerified: false,
+              autoCode: null,
+            }),
+          );
+        } else if (snapshot.state === 'verified') {
+          const payload: PhoneVerification = {
+            verificationId: snapshot.verificationId,
+            autoVerified: true,
+            autoCode: snapshot.code ?? null,
+          };
+          if (!settled) {
+            finish(() => resolve(payload));
+          } else {
+            onAutoVerified?.(payload);
+          }
+        } else if (snapshot.state === 'error') {
+          finish(() => reject(snapshot.error ?? new Error('Phone verification failed.')));
+        }
+      },
+      (err) => {
+        finish(() => reject(err));
+      },
+    );
+  });
 }
 
 /**

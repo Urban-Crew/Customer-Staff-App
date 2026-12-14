@@ -4,7 +4,7 @@ import { Clock, MessageSquare } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Button, OnboardingLayout, OtpInput, useTheme, useToast } from '@ub/ui';
-import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
+import { sendPhoneCode, subscribeAutoVerified } from '../../lib/firebasePhoneAuth';
 import { describeOtpError, logAuthError, toE164 } from '../../lib/otp';
 import { useAuthStore } from '../../lib/store/authStore';
 import { useLocationStore } from '../../lib/store/locationStore';
@@ -119,12 +119,21 @@ export default function OtpScreen() {
     );
   };
 
-  // Android auto-verification: sign in as soon as the screen opens.
+  // Android auto-verification: sign in as soon as the screen opens, or when
+  // Play Services auto-retrieves the SMS while the user is on this screen.
   useEffect(() => {
     if (auto !== undefined) {
       if (auto) setOtp(auto);
       handleVerify(auto, true);
     }
+    return subscribeAutoVerified((result) => {
+      const currentId = useOnboardingFlowStore.getState().verificationId;
+      if (!currentId || result.verificationId === currentId) {
+        if (result.verificationId) setVerificationId(result.verificationId);
+        if (result.autoCode) setOtp(result.autoCode);
+        handleVerify(result.autoCode ?? '', true);
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
