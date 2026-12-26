@@ -1,15 +1,35 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Application from 'expo-application';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
-import type { AuthUser, LoginResponse } from '@ub/shared-types';
+import type { StaffAuthUser, StaffLoginResponse } from '@ub/shared-types';
 import { apiClient, setAuthFailureListener } from '../apiClient';
 import { secureTokenStorage } from '../tokenStorage';
 
+const USER_STORAGE_KEY = 'ub-staff-user';
+
+/**
+ * Stable per-device id for the backend's single-device staff binding.
+ * Android ID survives reinstalls; iOS's identifierForVendor resets if every
+ * app from this vendor is uninstalled (ops can reset the binding from admin).
+ */
+async function getDeviceId(): Promise<string> {
+  const id =
+    Platform.OS === 'android'
+      ? Application.getAndroidId()
+      : await Application.getIosIdForVendorAsync();
+  if (!id) throw new Error('Could not read a device id for this phone.');
+  return id;
+}
+
 interface AuthState {
-  user: AuthUser | null;
+  user: StaffAuthUser | null;
   isAuthenticated: boolean;
   /** True until we've checked SecureStore for an existing session. */
   isHydrating: boolean;
   hydrate: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  /** Exchanges a Firebase phone-auth ID token for a device-bound staff session. */
+  loginWithFirebase: (idToken: string) => Promise<StaffLoginResponse>;
   logout: () => Promise<void>;
 }
 
@@ -19,21 +39,38 @@ export const useAuthStore = create<AuthState>((set) => ({
   isHydrating: true,
 
   hydrate: async () => {
-    const tokens = await secureTokenStorage.getTokens();
-    set({ isAuthenticated: !!tokens, isHydrating: false });
+    const [tokens, userJson] = await Promise.all([
+      secureTokenStorage.getTokens(),
+      AsyncStorage.getItem(USER_STORAGE_KEY),
+    ]);
+    set({
+      user: userJson ? (JSON.parse(userJson) as StaffAuthUser) : null,
+      isAuthenticated: !!tokens,
+      isHydrating: false,
+    });
   },
 
-  login: async (email, password) => {
-    const { data } = await apiClient.post<LoginResponse>('/auth/login', {
-      email,
-      password,
+  loginWithFirebase: async (idToken) => {
+    const { data } = await apiClient.post<StaffLoginResponse>('/api/v1/auth/staff/firebase-login', {
+      idToken,
+      deviceId: await getDeviceId(),
+      platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
     });
-    await secureTokenStorage.setTokens(data.tokens);
+    await secureTokenStorage.setTokens({
+      accessToken: data.tokens.accessToken,
+      refreshToken: data.tokens.refreshToken,
+      expiresAt: Date.now() + data.tokens.expiresIn * 1000,
+    });
+    await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
     set({ user: data.user, isAuthenticated: true });
+    return data;
   },
 
   logout: async () => {
+    // Best-effort server-side revoke; local sign-out happens regardless.
+    await apiClient.post('/api/v1/auth/logout', {}).catch(() => {});
     await secureTokenStorage.setTokens(null);
+    await AsyncStorage.removeItem(USER_STORAGE_KEY);
     set({ user: null, isAuthenticated: false });
   },
 }));

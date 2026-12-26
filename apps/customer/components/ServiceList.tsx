@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Star } from 'lucide-react-native';
+import { Search, Star } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   cardStyle,
@@ -17,17 +17,18 @@ import type { Service } from '@ub/shared-types';
 import { useServices } from '../hooks/useServices';
 import { ServiceConfigModal } from './ServiceConfigModal';
 
-const PLACEHOLDER_RATING = 4.8;
-
 export interface ServiceListProps {
   onDark?: boolean;
   layout?: 'horizontal' | 'vertical';
   title?: string;
-  /** Set false when the screen already has its own page heading (e.g. the Services tab). */
   showTitle?: boolean;
   onSelectService?: (service: Service) => void;
   initialServiceId?: string;
+  categoryIdFilter?: string;
   categoryFilter?: string;
+  subCategoryIdFilter?: string;
+  subCategoryFilter?: string;
+  showEmptyState?: boolean;
 }
 
 export function ServiceList({
@@ -37,7 +38,11 @@ export function ServiceList({
   showTitle = true,
   onSelectService,
   initialServiceId,
+  categoryIdFilter,
   categoryFilter,
+  subCategoryIdFilter,
+  subCategoryFilter,
+  showEmptyState = false,
 }: ServiceListProps) {
   const { colors } = useTheme();
   const { data: services, isLoading } = useServices();
@@ -54,12 +59,23 @@ export function ServiceList({
 
   const displayedServices = useMemo(() => {
     if (!services) return [];
-    if (!categoryFilter) return services;
-    const filtered = services.filter(
-      (s) => s.categoryName?.toLowerCase() === categoryFilter.toLowerCase(),
-    );
-    return filtered.length > 0 ? filtered : services;
-  }, [services, categoryFilter]);
+    if (subCategoryIdFilter || subCategoryFilter) {
+      return services.filter(
+        (service) =>
+          (!!subCategoryIdFilter && service.subCategoryId === subCategoryIdFilter) ||
+          (!!subCategoryFilter &&
+            service.subCategoryName?.toLowerCase() === subCategoryFilter.toLowerCase()),
+      );
+    }
+    if (categoryIdFilter || categoryFilter)
+      return services.filter(
+        (service) =>
+          (!!categoryIdFilter && service.categoryId === categoryIdFilter) ||
+          (!!categoryFilter &&
+            service.categoryName?.toLowerCase() === categoryFilter.toLowerCase()),
+      );
+    return services;
+  }, [services, categoryIdFilter, categoryFilter, subCategoryIdFilter, subCategoryFilter]);
 
   const handleCardPress = (service: Service) => {
     if (onSelectService) {
@@ -90,7 +106,21 @@ export function ServiceList({
         <View style={styles.loadingRow}>
           <ActivityIndicator color={onDark ? '#fff' : colors.primary} />
         </View>
-      ) : !displayedServices.length ? null : layout === 'vertical' ? (
+      ) : !displayedServices.length ? (
+        showEmptyState ? (
+          <View style={styles.emptyState}>
+            <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceSubtle }]}>
+              <Search size={28} color={colors.inkFaint} />
+            </View>
+            <Text variant="heading" style={[styles.emptyTitle, { color: colors.ink }]}>
+              No services available
+            </Text>
+            <Text style={[styles.emptyDescription, { color: colors.inkMuted }]}>
+              Please check back soon for available services.
+            </Text>
+          </View>
+        ) : null
+      ) : layout === 'vertical' ? (
         <View style={styles.list}>
           {displayedServices.map((service, index) => (
             <VerticalItem
@@ -119,7 +149,6 @@ export function ServiceList({
         </ScrollView>
       )}
 
-      {/* Built-in variant/addon configurator modal */}
       <ServiceConfigModal
         visible={!!modalService}
         service={
@@ -186,8 +215,6 @@ function HorizontalItem({
   );
 }
 
-/** Its own squircle card, icon chip + name + rating + a trailing chevron. Top-rated services get a shining gold border and a flag chip straddling it; the rest get a small grey top shine instead. */
-
 function VerticalItem({
   service,
   onDark,
@@ -200,8 +227,6 @@ function VerticalItem({
   onPress?: () => void;
 }) {
   const { colors } = useTheme();
-  const rating = service.rating ?? PLACEHOLDER_RATING;
-  const isTopRated = service.topRated ?? index === 0;
 
   return (
     <Pressable
@@ -220,21 +245,8 @@ function VerticalItem({
             backgroundColor: onDark ? withAlpha(colors.primaryText, 0.1) : colors.surface,
             borderColor: onDark ? withAlpha(colors.primaryText, 0.18) : colors.border,
           },
-          isTopRated && {
-            borderColor: colors.accent,
-            borderWidth: 1.5,
-            boxShadow: `0px 0px 14px ${withAlpha(colors.accent, 0.55)}`,
-          },
         ]}
       >
-        {!isTopRated ? (
-          <LinearGradient
-            colors={[withAlpha(colors.ink, 0.16), withAlpha(colors.ink, 0)]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.topShade}
-          />
-        ) : null}
         <View style={styles.rowIconChip}>
           <Image
             source={{ uri: service.imageUrl }}
@@ -250,18 +262,24 @@ function VerticalItem({
           >
             {service.name}
           </Text>
-          <View style={styles.ratingRow}>
-            <Star size={12} color={colors.accent} fill={colors.accent} />
-            <Text
-              fontWeight="600"
-              style={[
-                styles.ratingText,
-                { color: onDark ? withAlpha(colors.primaryText, 0.75) : colors.inkFaint },
-              ]}
-            >
-              {rating.toFixed(1)}
+          {service?.rating ? (
+            <View style={styles.ratingRow}>
+              <Star size={12} color={colors.accent} fill={colors.accent} />
+              <Text
+                fontWeight="600"
+                style={[
+                  styles.ratingText,
+                  { color: onDark ? withAlpha(colors.primaryText, 0.75) : colors.inkFaint },
+                ]}
+              >
+                {service?.rating?.toFixed(1)}
+              </Text>
+            </View>
+          ) : (
+            <Text style={{ fontSize: 12 }} numberOfLines={2}>
+              {service.description}
             </Text>
-          </View>
+          )}
         </View>
         <LongArrow
           direction="right"
@@ -269,14 +287,6 @@ function VerticalItem({
           color={onDark ? withAlpha(colors.primaryText, 0.7) : colors.inkFaint}
         />
       </SquircleView>
-
-      {isTopRated ? (
-        <View style={[styles.topRatedBadge, { backgroundColor: colors.accent }]}>
-          <Text fontWeight="700" style={styles.topRatedText}>
-            Top Rated
-          </Text>
-        </View>
-      ) : null}
     </Pressable>
   );
 }
@@ -299,6 +309,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   loadingRow: { paddingVertical: spacing.lg, alignItems: 'center' },
+  emptyState: { alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  emptyTitle: { fontSize: 18, textAlign: 'center' },
+  emptyDescription: { fontSize: 14, textAlign: 'center', marginTop: spacing.xs },
 
   // horizontal layout
   row: { paddingHorizontal: spacing.lg, gap: spacing.lg },

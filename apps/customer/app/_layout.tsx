@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -29,6 +28,7 @@ import {
 import { SplashScreen as SplashScreenView, ThemeProvider, ToastProvider } from '@ub/ui';
 import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../lib/store/authStore';
+import { useOtaUpdates } from '../lib/useOtaUpdates';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // no-op: fails harmlessly if already hidden
@@ -36,8 +36,8 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
+  useOtaUpdates();
   const isHydrating = useAuthStore((state) => state.isHydrating);
-
 
   const [fontsLoaded] = useFonts({
     Manrope_200ExtraLight,
@@ -78,10 +78,8 @@ export default function RootLayout() {
           <ThemeProvider>
             <ToastProvider>
               <QueryClientProvider client={queryClient}>
-                <BottomSheetModalProvider>
-                  <Stack screenOptions={{ headerShown: false }} />
-                  <StatusBar style="dark" />
-                </BottomSheetModalProvider>
+                <Stack screenOptions={{ headerShown: false }} />
+                <StatusBar style="dark" />
               </QueryClientProvider>
             </ToastProvider>
           </ThemeProvider>

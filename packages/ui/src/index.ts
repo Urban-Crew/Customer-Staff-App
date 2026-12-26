@@ -16,3 +16,4 @@ export * from './theme';
 export * from './Toast';
 export * from './ToastContext';
 export * from './toastStore';
+export * from './formatPrice';

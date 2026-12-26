@@ -10,12 +10,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SquircleView } from './SquircleView';
-import { ambientShadow, radii, withAlpha, useTheme } from './theme';
+import { ambientShadow, radii, useTheme } from './theme';
 
 export interface ButtonProps {
   label: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  /** `inverse`: white fill + dark label, for buttons sitting on a dark/black surface. */
+  variant?: 'primary' | 'secondary' | 'ghost' | 'inverse';
   size?: 'md' | 'sm';
   disabled?: boolean;
   loading?: boolean;
@@ -42,6 +43,7 @@ export function Button({
   const isSm = size === 'sm';
   const isPrimary = variant === 'primary';
   const isSecondary = variant === 'secondary';
+  const isInverse = variant === 'inverse';
   // Same squircle radius as the input fields, so buttons and inputs read as one shape language.
   const buttonRadius = radii.squircle;
 
@@ -49,16 +51,20 @@ export function Button({
     ? {
         backgroundColor: colors.primary,
         borderWidth: 0,
-        boxShadow: `0px 10px 20px -8px ${withAlpha(colors.primary, 0.5)}`,
+        // No boxShadow: it's drawn around a plain rounded rect, while
+        // SquircleView paints a smoothed squircle — the gap between the two
+        // shapes showed the page background as white slivers at the corners.
       }
-    : isSecondary
-      ? {
-          backgroundColor: colors.secondaryBg,
-          borderWidth: 1,
-          borderColor: colors.secondaryBorder,
-          boxShadow: ambientShadow,
-        }
-      : { backgroundColor: 'transparent', borderWidth: 0 };
+    : isInverse
+      ? { backgroundColor: '#FFFFFF', borderWidth: 0 }
+      : isSecondary
+        ? {
+            backgroundColor: colors.secondaryBg,
+            borderWidth: 1,
+            borderColor: colors.secondaryBorder,
+            boxShadow: ambientShadow,
+          }
+        : { backgroundColor: 'transparent', borderWidth: 0 };
 
   return (
     <Pressable
@@ -89,9 +95,11 @@ export function Button({
               !loading && {
                 backgroundColor: isPrimary
                   ? colors.primaryPressed
-                  : isSecondary
-                    ? colors.secondaryPressed
-                    : 'transparent',
+                  : isInverse
+                    ? '#E6E6E6'
+                    : isSecondary
+                      ? colors.secondaryPressed
+                      : 'transparent',
               },
             style,
           ]}
@@ -110,7 +118,9 @@ export function Button({
                       ? colors.disabledText
                       : isPrimary
                         ? colors.primaryText
-                        : colors.secondaryText,
+                        : isInverse
+                          ? colors.ink
+                          : colors.secondaryText,
                   },
                   labelStyle,
                 ]}

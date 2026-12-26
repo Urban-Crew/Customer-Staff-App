@@ -1,13 +1,8 @@
-import { forwardRef, useCallback, useMemo } from 'react';
+import { forwardRef, useCallback } from 'react';
 import { router } from 'expo-router';
-import {
-  BottomSheetBackdrop,
-  BottomSheetFlatList,
-  BottomSheetModal,
-  type BottomSheetBackdropProps,
-} from '@gorhom/bottom-sheet';
+import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { MapPin, Plus } from 'lucide-react-native';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Text, spacing, useTheme } from '@ub/ui';
 import type { SavedAddress } from '@ub/shared-types';
 import { useAddresses } from '../hooks/useAddresses';
@@ -16,33 +11,25 @@ export interface AddressSheetProps {
   onSelect: (address: SavedAddress) => void;
 }
 
-export const AddressSheet = forwardRef<BottomSheetModal, AddressSheetProps>(function AddressSheet(
+export const AddressSheet = forwardRef<TrueSheet, AddressSheetProps>(function AddressSheet(
   { onSelect },
   ref,
 ) {
   const { colors } = useTheme();
   const { data: addresses, isLoading, isError, refetch } = useAddresses();
-  const snapPoints = useMemo(() => ['55%', '85%'], []);
-
-  const renderBackdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
-    ),
-    [],
-  );
-
   const handleAddPress = useCallback(() => {
     if (ref && 'current' in ref) ref.current?.dismiss();
     router.push('/address-add');
   }, [ref]);
 
   return (
-    <BottomSheetModal
+    <TrueSheet
       ref={ref}
-      snapPoints={snapPoints}
-      backdropComponent={renderBackdrop}
-      backgroundStyle={{ backgroundColor: colors.background }}
-      handleIndicatorStyle={{ backgroundColor: colors.hairline }}
+      detents={[0.55, 0.85]}
+      scrollable
+      grabber
+      cornerRadius={24}
+      backgroundColor={colors.background}
     >
       <View style={styles.header}>
         <Text variant="heading" fontWeight="700" style={[styles.title, { color: colors.ink }]}>
@@ -84,7 +71,7 @@ export const AddressSheet = forwardRef<BottomSheetModal, AddressSheetProps>(func
           <Text style={{ color: colors.inkMuted }}>No saved addresses yet.</Text>
         </View>
       ) : (
-        <BottomSheetFlatList
+        <FlatList
           data={addresses}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
@@ -116,12 +103,12 @@ export const AddressSheet = forwardRef<BottomSheetModal, AddressSheetProps>(func
           )}
         />
       )}
-    </BottomSheetModal>
+    </TrueSheet>
   );
 });
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   title: { fontSize: 18 },
   addRow: {
     flexDirection: 'row',

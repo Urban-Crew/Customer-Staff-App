@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import {
+  Keyboard,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -44,50 +46,54 @@ export function OnboardingLayout({
       style={[styles.root, { backgroundColor: colors.background }, style]}
       edges={['top', 'bottom']}
     >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.topNav}>
-          <View style={styles.navLeft}>
-            {onBack ? <BackButton onPress={onBack} /> : <View style={styles.navSpacer} />}
-          </View>
-
-          <View style={styles.navRight}>
-            {onSkip ? (
-              <Button label="Skip" variant="ghost" size="sm" fullWidth={false} onPress={onSkip} />
-            ) : null}
-          </View>
-        </View>
-
-        <ScrollView
+      {/* Tapping anywhere that isn't an input or button dismisses the keyboard. */}
+      <Pressable style={styles.flex} onPress={Keyboard.dismiss} accessible={false}>
+        <KeyboardAvoidingView
           style={styles.flex}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <Text variant="heading" fontWeight="700" style={[styles.title, { color: colors.ink }]}>
-            {title}
-          </Text>
-          {description ? (
-            <Text style={[styles.description, { color: colors.inkMuted }]}>{description}</Text>
-          ) : null}
-          {children ? <View style={styles.body}>{children}</View> : null}
-        </ScrollView>
+          <View style={styles.topNav}>
+            <View style={styles.navLeft}>
+              {onBack ? <BackButton onPress={onBack} /> : <View style={styles.navSpacer} />}
+            </View>
 
-        {footer || footnote || primaryAction ? (
-          <View style={styles.footer}>
-            {footer ?? (
-              <>
-                {footnote ? (
-                  <Text style={[styles.footnote, { color: colors.inkMuted }]}>{footnote}</Text>
-                ) : null}
-                {primaryAction ? <Button {...primaryAction} /> : null}
-              </>
-            )}
+            <View style={styles.navRight}>
+              {onSkip ? (
+                <Button label="Skip" variant="ghost" size="sm" fullWidth={false} onPress={onSkip} />
+              ) : null}
+            </View>
           </View>
-        ) : null}
-      </KeyboardAvoidingView>
+
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text variant="heading" fontWeight="700" style={[styles.title, { color: colors.ink }]}>
+              {title}
+            </Text>
+            {description ? (
+              <Text style={[styles.description, { color: colors.inkMuted }]}>{description}</Text>
+            ) : null}
+            {children ? <View style={styles.body}>{children}</View> : null}
+          </ScrollView>
+
+          {footer || footnote || primaryAction ? (
+            <View style={styles.footer}>
+              {footer ?? (
+                <>
+                  {footnote ? (
+                    <Text style={[styles.footnote, { color: colors.inkMuted }]}>{footnote}</Text>
+                  ) : null}
+                  {primaryAction ? <Button {...primaryAction} /> : null}
+                </>
+              )}
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </Pressable>
     </SafeAreaView>
   );
 }
@@ -96,6 +102,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: {
+    // Fill the viewport so taps on the empty area below the inputs still land
+    // on the ScrollView (which dismisses the keyboard with "handled" taps).
+    flexGrow: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,

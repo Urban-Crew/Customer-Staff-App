@@ -10,7 +10,6 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Calendar,
   Clock,
   MapPin,
   Phone,
@@ -19,9 +18,11 @@ import {
   UserCheck,
   ChevronRight,
 } from 'lucide-react-native';
-import { Button, cardStyle, radii, spacing, Text, useTheme } from '@ub/ui';
+import { CalendarIcon } from '../../components/TabIcons';
+import { Button, cardStyle, radii, spacing, Text, useTheme, formatPrice } from '@ub/ui';
 import { useMyBookings } from '../../hooks/useBookings';
 import type { BookingDetails } from '../../services/booking.service';
+import { TabHeader } from '../../components/TabHeader';
 
 export default function BookingsScreen() {
   const { colors } = useTheme();
@@ -98,7 +99,7 @@ export default function BookingsScreen() {
                   </Text>
                 </View>
                 <Text fontWeight="700" style={styles.lineTotal}>
-                  ₹{Number(it.lineTotalMinor).toFixed(0)}
+                  {formatPrice(Number(it.lineTotalMinor))}
                 </Text>
               </View>
             ))
@@ -108,7 +109,7 @@ export default function BookingsScreen() {
                 Care Service Booking
               </Text>
               <Text fontWeight="700" style={styles.lineTotal}>
-                ₹{item.grandTotal ? item.grandTotal.toFixed(0) : '—'}
+                {item.grandTotal ? formatPrice(item.grandTotal) : '—'}
               </Text>
             </View>
           )}
@@ -162,7 +163,7 @@ export default function BookingsScreen() {
             </Text>
           </View>
           <Text variant="heading" fontWeight="800" style={styles.totalAmount}>
-            ₹{item.grandTotal ? item.grandTotal.toFixed(0) : '—'}
+            {item.grandTotal ? formatPrice(item.grandTotal) : '—'}
           </Text>
         </View>
       </View>
@@ -170,15 +171,8 @@ export default function BookingsScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      edges={['top', 'bottom']}
-    >
-      <View style={styles.titleRow}>
-        <Text variant="heading" fontWeight="700" style={[styles.title, { color: colors.ink }]}>
-          Bookings
-        </Text>
-      </View>
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
+      <TabHeader title="Bookings" />
 
       {isLoading ? (
         <View style={styles.loadingWrap}>
@@ -195,7 +189,7 @@ export default function BookingsScreen() {
               { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
             ]}
           >
-            <Calendar size={28} color={colors.inkFaint} strokeWidth={2} />
+            <CalendarIcon size={28} color={colors.inkFaint} />
           </View>
           <Text
             variant="heading"
@@ -211,6 +205,7 @@ export default function BookingsScreen() {
             label="Browse services"
             onPress={() => router.push('/services')}
             fullWidth={false}
+            style={{ alignSelf: 'center' }}
           />
         </View>
       ) : (
@@ -235,14 +230,6 @@ export default function BookingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  titleRow: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  title: {
-    fontSize: 22,
-  },
   loadingWrap: {
     flex: 1,
     alignItems: 'center',

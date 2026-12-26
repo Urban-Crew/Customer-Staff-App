@@ -24,10 +24,12 @@ interface AuthState {
   setSession: (user: OtpAuthUser, tokens: OtpAuthTokens, isNewUser: boolean) => Promise<void>;
   /** Marks the device as a guest session (Skip on phone → location flow, no OTP). */
   continueAsGuest: () => Promise<void>;
+  /** Merges edited profile fields (name/email) into the signed-in user and persists them. */
+  updateUser: (patch: { name?: string | null; email?: string | null }) => Promise<void>;
   logout: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
   isNewUser: false,
@@ -76,6 +78,14 @@ export const useAuthStore = create<AuthState>((set) => ({
       AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user)),
     ]);
     set({ user, isAuthenticated: true, isNewUser, isGuest: false });
+  },
+
+  updateUser: async (patch) => {
+    const current = get().user;
+    if (!current) return;
+    const user = { ...current, ...patch } as AuthUser | OtpAuthUser;
+    await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    set({ user });
   },
 
   continueAsGuest: async () => {

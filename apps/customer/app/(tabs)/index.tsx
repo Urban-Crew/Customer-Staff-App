@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { BottomSheetModal } from '@gorhom/bottom-sheet';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { setStatusBarStyle, StatusBar } from 'expo-status-bar';
+import type { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin } from 'lucide-react-native';
 import {
@@ -24,7 +24,12 @@ import { spacing, Text, useTheme } from '@ub/ui';
 import type { HomeHeaderConfig, HomeHeaderGradientDirection } from '@ub/shared-types';
 import type { SelectedAddress } from '../../lib/store/locationStore';
 import { AddressSheet } from '../../components/AddressSheet';
-import { FloatingCartBar } from '../../components/FloatingCartBar';
+import {
+  FLOATING_CART_BAR_HEIGHT,
+  FloatingCartBar,
+  useFloatingCartBarVisible,
+} from '../../components/FloatingCartBar';
+import { HomeSections } from '../../components/HomeSections';
 import { HomeSearchRow } from '../../components/HomeSearchRow';
 import { PromoBanners } from '../../components/PromoBanners';
 import { TopIconsGrid } from '../../components/TopIconsGrid';
@@ -81,12 +86,13 @@ function HeaderFill({
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const cartBarVisible = useFloatingCartBarVisible();
   const insets = useSafeAreaInsets();
   const { data: homeFeed, isLoading } = useHomeFeed();
   const selectedAddress = useLocationStore((s) => s.address);
   const hydrateLocation = useLocationStore((s) => s.hydrate);
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
-  const addressSheetRef = useRef<BottomSheetModal>(null);
+  const addressSheetRef = useRef<TrueSheet>(null);
 
   const scrollY = useSharedValue(0);
   const floatingShown = useSharedValue(false);
@@ -139,6 +145,14 @@ export default function HomeScreen() {
     addressSheetRef.current?.dismiss();
   };
 
+  // Tabs stay mounted, so <StatusBar> below won't re-apply when returning
+  // from a tab that changed it (e.g. Cart sets dark) — re-assert on focus.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(isLoading ? 'dark' : 'light');
+    }, [isLoading]),
+  );
+
   if (isLoading) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
@@ -162,7 +176,11 @@ export default function HomeScreen() {
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <Animated.ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            // Room for the floating cart bar so the last section can scroll above it.
+            cartBarVisible && { paddingBottom: FLOATING_CART_BAR_HEIGHT },
+          ]}
           onScroll={scrollHandler}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
@@ -183,10 +201,7 @@ export default function HomeScreen() {
             </Pressable>
 
             <Animated.View style={[styles.navRow, inlineNavStyle]}>
-              <HomeSearchRow
-                onPressSearch={() => router.push('/search')}
-                onPressProfile={() => router.push('/account')}
-              />
+              <HomeSearchRow onPressSearch={() => router.push('/search')} />
             </Animated.View>
 
             <View style={styles.bannersWrap}>
@@ -196,6 +211,7 @@ export default function HomeScreen() {
 
           <View style={[styles.body, { backgroundColor: colors.background }]}>
             <TopIconsGrid topIcons={homeFeed?.topIcons ?? []} />
+            <HomeSections sections={homeFeed?.sections ?? []} />
           </View>
         </Animated.ScrollView>
       </SafeAreaView>
@@ -210,14 +226,11 @@ export default function HomeScreen() {
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.navRow}>
-          <HomeSearchRow
-            onPressSearch={() => router.push('/search')}
-            onPressProfile={() => router.push('/account')}
-          />
+          <HomeSearchRow onPressSearch={() => router.push('/search')} />
         </View>
       </Animated.View>
 
-      <FloatingCartBar bottomOffset={56} />
+      <FloatingCartBar aboveTabBar />
 
       <AddressSheet ref={addressSheetRef} onSelect={handleSelectAddress} />
     </View>

@@ -7,7 +7,6 @@ import type { AuthTokens } from '@ub/shared-types';
 const STORAGE_KEY = 'ub-auth-tokens';
 const isWeb = Platform.OS === 'web';
 
-/** Persists auth tokens in the platform keychain/keystore via expo-secure-store with AsyncStorage fallback. */
 export const secureTokenStorage: TokenStorage = {
   async getTokens() {
     try {

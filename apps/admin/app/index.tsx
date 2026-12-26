@@ -3,18 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LayoutDashboard } from 'lucide-react-native';
 import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { Badge, Button, GlassBackdrop, useTheme } from '@ub/ui';
+import { useAuthStore } from '../lib/store/authStore';
 
 export default function HomeScreen() {
   const { colors } = useTheme();
   const sheet = useRef<TrueSheet>(null);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <GlassBackdrop />
       <Badge icon={<LayoutDashboard size={20} color={colors.primaryText} />} label="Admin app" />
       <Text style={[styles.hint, { color: colors.inkMuted }]}>
-        Open up app/index.tsx to start working on it!
+        Signed in as {user?.phone ?? 'staff'}
       </Text>
+      <Button label="Sign out" variant="secondary" onPress={logout} />
       <Button label="Open sheet" onPress={() => sheet.current?.present()} />
 
       <TrueSheet
