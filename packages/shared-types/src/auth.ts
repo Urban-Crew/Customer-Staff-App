@@ -89,7 +89,7 @@ export interface AddEmailRequest {
 
 export interface CustomerProfile {
   id: string;
-  fullName: string;
+  fullName: string | null;
   email: string | null;
 }
 

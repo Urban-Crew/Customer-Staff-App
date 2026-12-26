@@ -30,7 +30,7 @@ export default function AccountEditScreen() {
   const save = useUpdateProfile();
 
   // Server values once loaded; until then what the app already knows.
-  const savedName = profile.data ? realName(profile.data.fullName) : (user?.name ?? '');
+  const savedName = profile.data ? realName(profile.data.fullName) : realName(user?.name);
   const savedEmail = profile.data ? (profile.data.email ?? '') : (user?.email ?? '');
 
   const [name, setName] = useState(savedName);

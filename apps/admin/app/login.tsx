@@ -45,7 +45,15 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const attempt = useRef(0);
   const verificationId = useRef<string | null>(null);
+
+  useEffect(
+    () => () => {
+      attempt.current++;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -60,29 +68,34 @@ export default function LoginScreen() {
   };
 
   const send = async (forceResend = false) => {
+    const current = ++attempt.current;
     setBusy(true);
     setError(null);
     try {
       const result = await sendPhoneCode(toE164(countryCode, phone), forceResend);
+      if (current !== attempt.current) return;
       verificationId.current = result.verificationId;
-      if (result.autoVerified) {
-        await finish(result.verificationId, result.autoCode ?? '');
-        return;
-      }
       setStep('code');
       setCode('');
       setSecondsLeft(RESEND_SECONDS);
-      showSuccess(forceResend ? 'Code resent via SMS.' : 'Code sent — check your messages.');
+      if (forceResend) showSuccess('Code resent via SMS.');
+      setBusy(false);
+      const autoCode = await result.autoCode;
+      if (autoCode === null || current !== attempt.current) return;
+      setBusy(true);
+      await finish(result.verificationId, autoCode);
     } catch (err) {
+      if (current !== attempt.current) return;
       setError(describeError(err));
       showError(describeError(err));
     } finally {
-      setBusy(false);
+      if (current === attempt.current) setBusy(false);
     }
   };
 
   const verify = async () => {
     if (!verificationId.current || code.length !== 6 || busy) return;
+    attempt.current++;
     setBusy(true);
     setError(null);
     try {
@@ -131,6 +144,8 @@ export default function LoginScreen() {
         </>
       }
       onBack={() => {
+        attempt.current++;
+        setBusy(false);
         setStep('phone');
         setError(null);
       }}

@@ -9,27 +9,28 @@ import {
 
 export interface PhoneVerification {
   verificationId: string;
-  /**
-   * Android only: Google Play services verified the number without the user
-   * typing anything (instant verification / SMS auto-retrieval). The code may
-   * be null then — the native module keeps the credential, so confirming with
-   * an empty code still works.
-   */
-  autoVerified: boolean;
-  autoCode: string | null;
+  /** Empty code uses Android's instant credential. Null means manual entry. */
+  autoCode: Promise<string | null>;
 }
 
-/** Sends (or, with forceResend, re-sends) the SMS code via Firebase Phone Auth. */
-export async function sendPhoneCode(
-  phoneE164: string,
-  forceResend = false,
-): Promise<PhoneVerification> {
-  const snapshot = await verifyPhoneNumber(getAuth(), phoneE164, forceResend);
-  return {
-    verificationId: snapshot.verificationId,
-    autoVerified: snapshot.state === 'verified',
-    autoCode: snapshot.code ?? null,
-  };
+/** Open code entry on SMS dispatch while Android continues auto-retrieval. */
+export function sendPhoneCode(phoneE164: string, forceResend = false): Promise<PhoneVerification> {
+  return new Promise((resolve, reject) => {
+    const listener = verifyPhoneNumber(getAuth(), phoneE164, forceResend);
+    // Awaiting the listener alone waits for Android's auto-retrieval timeout.
+    const autoCode = listener.then(
+      (snapshot) => (snapshot.state === 'verified' ? (snapshot.code ?? '') : null),
+      () => null,
+    );
+    listener.on('state_changed', (snapshot) => {
+      if (snapshot.state === 'error') {
+        reject(snapshot.error);
+      } else {
+        // Instant verification can arrive without a preceding sent event.
+        resolve({ verificationId: snapshot.verificationId, autoCode });
+      }
+    });
+  });
 }
 
 /**
@@ -66,5 +67,5 @@ const FIREBASE_ERRORS: Record<string, string> = {
 export function describeFirebaseAuthError(err: unknown): string | null {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code !== 'string' || !code.startsWith('auth/')) return null;
-  return FIREBASE_ERRORS[code] ?? 'Verification failed. Please try again.';
+  return FIREBASE_ERRORS[code] ?? `Verification failed. Please try again. ${code}`;
 }

@@ -1,3 +1,4 @@
+import { realName } from '../../services/profile.service';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -111,7 +112,7 @@ export default function CartScreen() {
     user && 'fullName' in user && typeof (user as any).fullName === 'string'
       ? ((user as any).fullName as string)
       : undefined;
-  const customerName: string = rawName || rawFullName || 'Care Patient';
+  const customerName = realName(rawName) || realName(rawFullName) || undefined;
 
   const getAddressDisplayText = (addr: SelectedAddress | null): string => {
     if (!addr) return '';

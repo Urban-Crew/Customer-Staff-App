@@ -3,18 +3,21 @@ import type { CustomerProfile, UpdateProfileRequest } from '@ub/shared-types';
 import { apiClient } from '../lib/apiClient';
 import { useAuthStore } from '../lib/store/authStore';
 
-/** Name the backend gives every auto-provisioned customer — treat it as "no name yet". */
+/** Hide legacy generated names without changing existing customer records. */
 export const PLACEHOLDER_NAME = 'Customer';
 
 export function realName(fullName: string | null | undefined): string {
   const name = fullName?.trim() ?? '';
-  return name === PLACEHOLDER_NAME ? '' : name;
+  if (name === PLACEHOLDER_NAME || name === 'Care Patient' || /^Patient \(\d{4}\)$/.test(name)) {
+    return '';
+  }
+  return name;
 }
 
 const PROFILE_KEY = ['customer-profile'];
 
-export async function getProfile(): Promise<CustomerProfile> {
-  const { data } = await apiClient.get<CustomerProfile>('/api/v1/customer/profile');
+export async function getProfile(): Promise<CustomerProfile | null> {
+  const { data } = await apiClient.get<CustomerProfile | null>('/api/v1/customer/profile');
   return data;
 }
 
@@ -34,7 +37,7 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: updateProfile,
     onSuccess: async (profile) => {
-      queryClient.setQueryData(PROFILE_KEY, (prev: CustomerProfile | undefined) => ({
+      queryClient.setQueryData(PROFILE_KEY, (prev: CustomerProfile | null | undefined) => ({
         ...prev,
         ...profile,
       }));

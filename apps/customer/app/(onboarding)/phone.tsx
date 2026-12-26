@@ -11,12 +11,12 @@ const PRIVACY_URL = 'https://ubcrew.in/privacy';
 
 export default function PhoneScreen() {
   const { colors } = useTheme();
-  const { showSuccess, showError } = useToast();
+  const { showError } = useToast();
   const countryCode = useOnboardingFlowStore((s) => s.countryCode);
   const phone = useOnboardingFlowStore((s) => s.phone);
   const setCountryCode = useOnboardingFlowStore((s) => s.setCountryCode);
   const setPhone = useOnboardingFlowStore((s) => s.setPhone);
-  const setVerificationId = useOnboardingFlowStore((s) => s.setVerificationId);
+  const setVerification = useOnboardingFlowStore((s) => s.setVerification);
   const sendOtp = useMutation({ mutationFn: (e164: string) => sendPhoneCode(e164) });
 
   const canContinue = phone.trim().length >= 7;
@@ -24,14 +24,8 @@ export default function PhoneScreen() {
   const handleContinue = () => {
     if (!canContinue || sendOtp.isPending) return;
     sendOtp.mutate(toE164(countryCode, phone), {
-      onSuccess: ({ verificationId, autoVerified, autoCode }) => {
-        setVerificationId(verificationId);
-        if (autoVerified) {
-          // Android verified the number itself — the OTP screen signs in straight away.
-          router.push({ pathname: '/(onboarding)/otp', params: { auto: autoCode ?? '' } });
-          return;
-        }
-        showSuccess('Code sent — check your messages.');
+      onSuccess: (result) => {
+        setVerification(result);
         router.push('/(onboarding)/otp');
       },
       onError: (err) => {

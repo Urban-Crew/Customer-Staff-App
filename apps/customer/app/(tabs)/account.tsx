@@ -40,7 +40,8 @@ const BIN_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><p
 
 function getDisplayName(user: AuthUser | OtpAuthUser | null): string {
   if (!user) return 'Guest';
-  if (user.name) return user.name;
+  const name = realName(user.name);
+  if (name) return name;
   if (user.email) return user.email;
   if ('phone' in user && user.phone) return user.phone;
   return 'Guest';

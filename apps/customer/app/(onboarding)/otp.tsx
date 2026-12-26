@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Clock, MessageSquare } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
@@ -21,10 +21,8 @@ export default function OtpScreen() {
   const { showSuccess, showError } = useToast();
   const countryCode = useOnboardingFlowStore((s) => s.countryCode);
   const phone = useOnboardingFlowStore((s) => s.phone);
-  const verificationId = useOnboardingFlowStore((s) => s.verificationId);
-  const setVerificationId = useOnboardingFlowStore((s) => s.setVerificationId);
-  // Set by the phone screen when Android verified the number without an SMS.
-  const { auto } = useLocalSearchParams<{ auto?: string }>();
+  const verification = useOnboardingFlowStore((s) => s.verification);
+  const setVerification = useOnboardingFlowStore((s) => s.setVerification);
   const setSession = useAuthStore((s) => s.setSession);
 
   const [otp, setOtp] = useState('');
@@ -51,14 +49,15 @@ export default function OtpScreen() {
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
-  const canVerify = otp.length === 6 && !!verificationId;
+  const canVerify = otp.length === 6 && !!verification;
 
   /** `autoVerified`: Android already verified the number, so an empty/partial code is fine. */
   const handleVerify = (code = otp, autoVerified = false) => {
     // Read from the store, not the render closure — a resend may have just replaced it.
-    const currentId = useOnboardingFlowStore.getState().verificationId;
+    const currentId = useOnboardingFlowStore.getState().verification?.verificationId;
     if (!currentId || submittingRef.current) return;
     if (!autoVerified && code.length !== 6) return;
+    attempted.current = verification;
     submittingRef.current = true;
     setSubmitting(true);
 
@@ -119,14 +118,24 @@ export default function OtpScreen() {
     );
   };
 
-  // Android auto-verification: sign in as soon as the screen opens.
-  useEffect(() => {
-    if (auto !== undefined) {
-      if (auto) setOtp(auto);
-      handleVerify(auto, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Ignore late Android results after leaving the screen or submitting manually.
+  const attempted = useRef<typeof verification>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!verification) return;
+      let active = true;
+      verification.autoCode.then((code) => {
+        if (!active || code === null || attempted.current === verification) return;
+        if (useOnboardingFlowStore.getState().verification !== verification) return;
+        if (code) setOtp(code);
+        handleVerify(code, true);
+      });
+      return () => {
+        active = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [verification]),
+  );
 
   const handleResend = () => {
     if (resendOtp.isPending) return;
@@ -134,12 +143,8 @@ export default function OtpScreen() {
     verifyOtp.reset();
     resendOtp.mutate(undefined, {
       onSuccess: (result) => {
-        setVerificationId(result.verificationId);
+        setVerification(result);
         setSecondsLeft(RESEND_SECONDS);
-        if (result.autoVerified) {
-          handleVerify(result.autoCode ?? '', true);
-          return;
-        }
         showSuccess('Code resent via SMS.');
       },
       onError: (err) => {
