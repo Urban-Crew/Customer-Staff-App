@@ -40,14 +40,18 @@ export function OnboardingLayout({
   style,
 }: OnboardingLayoutProps) {
   const { colors } = useTheme();
+  // On web, clicks on inputs bubble to a parent Pressable and blur the field.
+  const Container = Platform.OS === 'web' ? View : Pressable;
 
   return (
     <SafeAreaView
       style={[styles.root, { backgroundColor: colors.background }, style]}
       edges={['top', 'bottom']}
     >
-      {/* Tapping anywhere that isn't an input or button dismisses the keyboard. */}
-      <Pressable style={styles.flex} onPress={Keyboard.dismiss} accessible={false}>
+      <Container
+        style={styles.flex}
+        {...(Platform.OS === 'web' ? {} : { onPress: Keyboard.dismiss, accessible: false })}
+      >
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -93,7 +97,7 @@ export function OnboardingLayout({
             </View>
           ) : null}
         </KeyboardAvoidingView>
-      </Pressable>
+      </Container>
     </SafeAreaView>
   );
 }
