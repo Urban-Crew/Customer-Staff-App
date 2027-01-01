@@ -117,7 +117,7 @@ export const PaymentMethodSheet = forwardRef<TrueSheet, PaymentMethodSheetProps>
 );
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.sm },
+  content: { paddingVertical: spacing.lg, paddingHorizontal: spacing.md, gap: spacing.sm },
   title: { fontSize: 18, marginBottom: spacing.xs },
   card: {
     borderRadius: radii.md,

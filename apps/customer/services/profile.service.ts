@@ -21,6 +21,15 @@ export async function getProfile(): Promise<CustomerProfile | null> {
   return data;
 }
 
+export async function requestEmailCode(email: string) {
+  const { data } = await apiClient.post<{ expiresIn: number; resendAfter: number }>(
+    '/api/v1/customer/profile/email-otp',
+    { email },
+    { timeout: 30000 },
+  );
+  return data;
+}
+
 export async function updateProfile(body: UpdateProfileRequest): Promise<CustomerProfile> {
   const { data } = await apiClient.patch<CustomerProfile>('/api/v1/customer/profile', body);
   return data;

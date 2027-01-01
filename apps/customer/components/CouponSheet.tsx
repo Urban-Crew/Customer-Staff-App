@@ -89,7 +89,7 @@ export const CouponSheet = forwardRef<TrueSheet>(function CouponSheet(_props, re
 });
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.md },
+  content: { paddingVertical: spacing.lg, paddingHorizontal: spacing.md, gap: spacing.md },
   title: { fontSize: 18 },
   inputRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm },
   input: { flex: 1 },

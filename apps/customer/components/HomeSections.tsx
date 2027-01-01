@@ -40,5 +40,5 @@ export function HomeSections({ sections }: { sections: HomeSection[] }) {
 const styles = StyleSheet.create({
   divider: { height: 4 },
   section: { paddingTop: spacing.md },
-  title: { fontSize: 18, marginHorizontal: spacing.lg, marginBottom: spacing.xs },
+  title: { fontSize: 18, marginHorizontal: spacing.md, marginBottom: spacing.xs },
 });

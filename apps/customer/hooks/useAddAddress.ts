@@ -5,8 +5,8 @@ export function useAddAddress() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: addAddress,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['customer-addresses'] });
+    onSuccess: ({ addresses }) => {
+      queryClient.setQueryData(['customer-addresses'], addresses);
     },
   });
 }

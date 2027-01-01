@@ -1,16 +1,22 @@
+import { OnboardingGate } from '../components/OnboardingGate';
 import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, useTheme } from '@ub/ui';
-import {
-  FLOATING_CART_BAR_HEIGHT,
-  FloatingCartBar,
-  useFloatingCartBarVisible,
-} from '../../components/FloatingCartBar';
-import { ServiceList } from '../../components/ServiceList';
-import { TabHeader } from '../../components/TabHeader';
+import { FloatingCartBar, useFloatingCartBarVisible } from '../components/FloatingCartBar';
+import { ServiceList } from '../components/ServiceList';
+import { TabHeader } from '../components/TabHeader';
 
 export default function ServicesScreen() {
+  return (
+    <OnboardingGate>
+      <ServicesScreenContent />
+    </OnboardingGate>
+  );
+}
+
+function ServicesScreenContent() {
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { serviceId, categoryName, subCategoryName } = useLocalSearchParams<{
     serviceId?: string;
@@ -27,8 +33,7 @@ export default function ServicesScreen() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          // Room for the floating cart bar so the last service can scroll above it.
-          cartBarVisible && { paddingBottom: spacing.xxl + FLOATING_CART_BAR_HEIGHT },
+          { paddingBottom: spacing.lg + (cartBarVisible ? 0 : insets.bottom) },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -42,7 +47,7 @@ export default function ServicesScreen() {
         />
       </ScrollView>
 
-      <FloatingCartBar aboveTabBar />
+      <FloatingCartBar />
     </SafeAreaView>
   );
 }
@@ -50,5 +55,5 @@ export default function ServicesScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  scrollContent: { paddingTop: spacing.sm },
 });

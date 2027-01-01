@@ -110,7 +110,7 @@ function ToastPill({ toast, onDismiss }: ToastPillProps) {
             <Text
               style={[styles.message, { color: foreground }]}
               fontWeight="600"
-              numberOfLines={3}
+              numberOfLines={toast.type === 'error' ? 6 : 3}
             >
               {toast.message}
             </Text>

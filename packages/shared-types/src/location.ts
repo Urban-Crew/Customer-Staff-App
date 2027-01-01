@@ -7,6 +7,7 @@ export interface ResolvedAddress {
   formattedAddress: string;
   shortLine: string;
   city: string;
+  state: string;
   postalCode: string;
   country: string;
   coordinates: Coordinates;
@@ -50,6 +51,9 @@ export interface SavedAddress {
   label: string;
   flatNo: string;
   areaText: string;
+  landmark: string | null;
+  state: string | null;
+  postalCode: string | null;
   formattedAddress: string;
   lat: number;
   lng: number;
@@ -62,8 +66,11 @@ export interface SavedAddress {
 export interface CreateAddressRequest {
   label?: string;
   flatNo: string;
-  areaText: string;
-  landmark?: string;
+  streetAddress: string;
+  landmark: string;
+  city: string;
+  state: string;
+  postalCode: string;
   formattedAddr: string;
   googlePlaceId?: string;
   latitude: number;

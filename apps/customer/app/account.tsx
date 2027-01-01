@@ -1,3 +1,4 @@
+import { OnboardingGate } from '../components/OnboardingGate';
 import { useRef, useState, type ReactNode } from 'react';
 import { router } from 'expo-router';
 import type { TrueSheet } from '@lodev09/react-native-true-sheet';
@@ -25,17 +26,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { cardStyle, spacing, SquircleView, Text, useTheme } from '@ub/ui';
 import type { AuthUser, OtpAuthUser, SavedAddress } from '@ub/shared-types';
-import { AddressSheet } from '../../components/AddressSheet';
-import { TabHeader } from '../../components/TabHeader';
-import { useAuthStore } from '../../lib/store/authStore';
-import { useLocationStore } from '../../lib/store/locationStore';
-import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
-import { realName, useProfile } from '../../services/profile.service';
-import { checkForUpdateManually } from '../../lib/useOtaUpdates';
+import { AddressSheet } from '../components/AddressSheet';
+import { TabHeader } from '../components/TabHeader';
+import { useAuthStore } from '../lib/store/authStore';
+import { useLocationStore } from '../lib/store/locationStore';
+import { useOnboardingFlowStore } from '../lib/store/onboardingFlowStore';
+import { realName, useProfile } from '../services/profile.service';
+import { checkForUpdateManually } from '../lib/useOtaUpdates';
+import { contactSupport, SUPPORT_EMAIL } from '../lib/support';
 import * as Updates from 'expo-updates';
 
 const PRIVACY_URL = 'https://ubcrew.in/privacy';
-const SUPPORT_EMAIL = 'support@ubcrew.in';
 const BIN_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#AAA" d="M11.6068 21.9998H12.3937C15.1012 21.9998 16.4549 21.9998 17.3351 21.1366C18.2153 20.2734 18.3054 18.8575 18.4855 16.0256L18.745 11.945C18.8427 10.4085 18.8916 9.6402 18.45 9.15335C18.0084 8.6665 17.2628 8.6665 15.7714 8.6665H8.22905C6.73771 8.6665 5.99204 8.6665 5.55047 9.15335C5.10891 9.6402 5.15777 10.4085 5.25549 11.945L5.515 16.0256C5.6951 18.8575 5.78515 20.2734 6.66534 21.1366C7.54553 21.9998 8.89927 21.9998 11.6068 21.9998Z"/><path fill="#111" d="M3 6.52381C3 6.12932 3.32671 5.80952 3.72973 5.80952H8.51787C8.52437 4.9683 8.61554 3.81504 9.45037 3.01668C10.1074 2.38839 11.0081 2 12 2C12.9919 2 13.8926 2.38839 14.5496 3.01668C15.3844 3.81504 15.4756 4.9683 15.4821 5.80952H20.2703C20.6733 5.80952 21 6.12932 21 6.52381C21 6.9183 20.6733 7.2381 20.2703 7.2381H3.72973C3.32671 7.2381 3 6.9183 3 6.52381Z"/></svg>`;
 
 function getDisplayName(user: AuthUser | OtpAuthUser | null): string {
@@ -108,6 +109,14 @@ function OptionGroup({ title, children }: { title?: string; children: ReactNode 
 }
 
 export default function AccountScreen() {
+  return (
+    <OnboardingGate>
+      <AccountScreenContent />
+    </OnboardingGate>
+  );
+}
+
+function AccountScreenContent() {
   const { colors } = useTheme();
   const addressSheetRef = useRef<TrueSheet>(null);
   const storedUser = useAuthStore((state) => state.user);
@@ -175,7 +184,10 @@ export default function AccountScreen() {
     ]);
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['top']}>
+    <SafeAreaView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
+    >
       <TabHeader title="Account" />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -232,7 +244,7 @@ export default function AccountScreen() {
             first
             icon={<CircleHelp size={19} color={colors.inkMuted} />}
             label="Help & support"
-            onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+            onPress={contactSupport}
           />
           <AccountOption
             icon={<FileText size={19} color={colors.inkMuted} />}
@@ -272,7 +284,7 @@ export default function AccountScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
+  content: { paddingVertical: spacing.lg, paddingHorizontal: spacing.md, gap: spacing.lg },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: {
     width: 56,
@@ -286,7 +298,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 19 },
   detail: { fontSize: 13 },
   group: { gap: spacing.sm },
-  groupTitle: { fontSize: 13, paddingHorizontal: spacing.xs },
+  groupTitle: { fontSize: 13 },
   option: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.md },
   optionIcon: { width: 24, alignItems: 'center', justifyContent: 'center' },
   optionBody: {

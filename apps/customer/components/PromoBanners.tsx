@@ -1,9 +1,11 @@
+import { useServicePicker } from './ServicePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { ArrowRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
+  FadeIn,
   FadeInDown,
   FadeInUp,
   FadeOutDown,
@@ -21,6 +23,7 @@ export interface PromoBannersProps {
 }
 
 const IMAGE_SIZE = 84;
+const BANNER_RATIO = 3;
 
 /**
  * One banner at a time, no card/background — sits directly on the header's
@@ -30,8 +33,24 @@ const IMAGE_SIZE = 84;
  * sliding down. A single banner just sits there, no animation at all.
  */
 export function PromoBanners({ banners, intervalMs = 4500 }: PromoBannersProps) {
+  const openPicker = useServicePicker();
+  const openBanner = (route: string) => {
+    const [path, query] = route.split('?');
+    if (path === '/service-detail' || path === '/services') {
+      const params = new URLSearchParams(query);
+      const serviceId = params.get('serviceId');
+      const variantId = params.get('variantId');
+      if (variantId) return openPicker({ variantId });
+      if (serviceId) return openPicker({ serviceId });
+      if (path === '/service-detail') return router.push('/services');
+    }
+    router.push(route as Href);
+  };
   const sorted = useMemo(
-    () => [...banners].sort((a, b) => a.displayOrder - b.displayOrder),
+    () =>
+      banners
+        .filter((banner) => !banner.imageOnly || (banner.imageUrl && banner.ctaRoute))
+        .sort((a, b) => a.displayOrder - b.displayOrder),
     [banners],
   );
   const [index, setIndex] = useState(0);
@@ -53,6 +72,23 @@ export function PromoBanners({ banners, intervalMs = 4500 }: PromoBannersProps) 
 
   const banner = sorted[index % sorted.length];
 
+  if (banner.imageOnly && banner.imageUrl && banner.ctaRoute) {
+    return (
+      <View style={styles.imageOnlyWrap}>
+        <Animated.View key={banner.id} entering={animate ? FadeIn.duration(350) : undefined}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={banner.title}
+            onPress={() => openBanner(banner.ctaRoute!)}
+            style={({ pressed }) => [styles.fullBanner, pressed && styles.pressed]}
+          >
+            <Image source={{ uri: banner.imageUrl }} style={styles.image} contentFit="contain" />
+          </Pressable>
+        </Animated.View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
@@ -70,7 +106,7 @@ export function PromoBanners({ banners, intervalMs = 4500 }: PromoBannersProps) 
             </Text>
           </Animated.View>
 
-          {banner.ctaShown ? (
+          {banner.ctaShown && banner.ctaRoute ? (
             <Animated.View
               key={`cta-${banner.id}`}
               entering={animate ? FadeInDown.duration(600) : undefined}
@@ -79,7 +115,7 @@ export function PromoBanners({ banners, intervalMs = 4500 }: PromoBannersProps) 
               <Pressable
                 style={styles.cta}
                 hitSlop={8}
-                onPress={() => router.push(banner.ctaRoute as Href)}
+                onPress={() => openBanner(banner.ctaRoute!)}
               >
                 <Text fontWeight="700" style={styles.ctaLabel}>
                   {banner.ctaTitle}
@@ -106,9 +142,20 @@ export function PromoBanners({ banners, intervalMs = 4500 }: PromoBannersProps) 
 }
 
 const styles = StyleSheet.create({
+  imageOnlyWrap: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  fullBanner: {
+    width: '100%',
+    aspectRatio: BANNER_RATIO,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  pressed: { opacity: 0.8 },
   wrap: {
     minHeight: 104,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     overflow: 'hidden',
   },
   row: {

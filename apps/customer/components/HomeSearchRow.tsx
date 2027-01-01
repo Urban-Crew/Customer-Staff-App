@@ -1,19 +1,26 @@
+import type { HomeSearchConfig } from '@ub/shared-types';
 import { Search } from 'lucide-react-native';
 import { Pressable, StyleSheet } from 'react-native';
 import { ambientShadow, radii, SquircleView, useTheme } from '@ub/ui';
 import { AnimatedSearchPlaceholder } from './AnimatedSearchPlaceholder';
 
 export interface HomeSearchRowProps {
+  search?: HomeSearchConfig;
   onPressSearch: () => void;
 }
 
 /** The search bar shown on the home screen's header. */
-export function HomeSearchRow({ onPressSearch }: HomeSearchRowProps) {
+export function HomeSearchRow({ onPressSearch, search }: HomeSearchRowProps) {
   const { colors } = useTheme();
 
   return (
     <>
-      <Pressable style={styles.searchPressable} onPress={onPressSearch}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Search services"
+        style={styles.searchPressable}
+        onPress={onPressSearch}
+      >
         <SquircleView
           cornerSmoothing={100}
           style={[
@@ -22,7 +29,7 @@ export function HomeSearchRow({ onPressSearch }: HomeSearchRowProps) {
           ]}
         >
           <Search size={18} color={colors.placeholder} />
-          <AnimatedSearchPlaceholder color={colors.placeholder} />
+          <AnimatedSearchPlaceholder search={search} color={colors.placeholder} />
         </SquircleView>
       </Pressable>
     </>
@@ -35,10 +42,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: radii.squircle,
+    borderRadius: radii.sm,
     borderWidth: 1,
     paddingHorizontal: 14,
-    height: 44,
+    height: 48,
     boxShadow: ambientShadow,
   },
 });

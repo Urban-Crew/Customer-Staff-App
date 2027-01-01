@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Search, Star } from 'lucide-react-native';
@@ -15,14 +15,13 @@ import {
 } from '@ub/ui';
 import type { Service } from '@ub/shared-types';
 import { useServices } from '../hooks/useServices';
-import { ServiceConfigModal } from './ServiceConfigModal';
+import { useServicePicker } from './ServicePicker';
 
 export interface ServiceListProps {
   onDark?: boolean;
   layout?: 'horizontal' | 'vertical';
   title?: string;
   showTitle?: boolean;
-  onSelectService?: (service: Service) => void;
   initialServiceId?: string;
   categoryIdFilter?: string;
   categoryFilter?: string;
@@ -36,7 +35,6 @@ export function ServiceList({
   layout = 'horizontal',
   title = 'SERVICES AT A GLANCE',
   showTitle = true,
-  onSelectService,
   initialServiceId,
   categoryIdFilter,
   categoryFilter,
@@ -46,16 +44,15 @@ export function ServiceList({
 }: ServiceListProps) {
   const { colors } = useTheme();
   const { data: services, isLoading } = useServices();
-  const [modalService, setModalService] = useState<Service | null>(null);
+  const openPicker = useServicePicker();
+  const openedId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (initialServiceId && services?.length) {
-      const match = services.find((s) => s.id === initialServiceId);
-      if (match) {
-        setModalService(match);
-      }
+    if (initialServiceId && initialServiceId !== openedId.current) {
+      openedId.current = initialServiceId;
+      openPicker({ serviceId: initialServiceId });
     }
-  }, [initialServiceId, services]);
+  }, [initialServiceId, openPicker]);
 
   const displayedServices = useMemo(() => {
     if (!services) return [];
@@ -76,14 +73,6 @@ export function ServiceList({
       );
     return services;
   }, [services, categoryIdFilter, categoryFilter, subCategoryIdFilter, subCategoryFilter]);
-
-  const handleCardPress = (service: Service) => {
-    if (onSelectService) {
-      onSelectService(service);
-    } else {
-      setModalService(service);
-    }
-  };
 
   return (
     <View style={{ marginBottom: spacing.lg }}>
@@ -128,7 +117,7 @@ export function ServiceList({
               service={service}
               onDark={onDark}
               index={index}
-              onPress={() => handleCardPress(service)}
+              onPress={() => openPicker({ serviceId: service.id })}
             />
           ))}
         </View>
@@ -143,28 +132,11 @@ export function ServiceList({
               key={service.id}
               service={service}
               onDark={onDark}
-              onPress={() => handleCardPress(service)}
+              onPress={() => openPicker({ serviceId: service.id })}
             />
           ))}
         </ScrollView>
       )}
-
-      <ServiceConfigModal
-        visible={!!modalService}
-        service={
-          modalService
-            ? {
-                id: modalService.id,
-                name: modalService.name,
-                imageUrl: modalService.imageUrl,
-                categoryName: modalService.categoryName,
-                variants: modalService.variants,
-                addons: modalService.addons,
-              }
-            : null
-        }
-        onClose={() => setModalService(null)}
-      />
     </View>
   );
 }
@@ -296,7 +268,7 @@ const ROW_ICON_SIZE = 48;
 const styles = StyleSheet.create({
   title: {
     fontSize: 24,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
     textAlign: 'center',
     textTransform: 'uppercase',
@@ -309,7 +281,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   loadingRow: { paddingVertical: spacing.lg, alignItems: 'center' },
-  emptyState: { alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl },
+  emptyState: { alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.xxl },
   emptyIcon: {
     width: 64,
     height: 64,
@@ -322,7 +294,7 @@ const styles = StyleSheet.create({
   emptyDescription: { fontSize: 14, textAlign: 'center', marginTop: spacing.xs },
 
   // horizontal layout
-  row: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  row: { paddingHorizontal: spacing.md, gap: spacing.lg },
   item: { alignItems: 'center', width: 84, overflow: 'hidden' },
   outerCard: {
     width: 84,
@@ -344,7 +316,7 @@ const styles = StyleSheet.create({
   label: { marginTop: spacing.sm, fontSize: 14, textAlign: 'center' },
 
   // vertical layout
-  list: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  list: { paddingHorizontal: spacing.md, gap: spacing.md },
   cardWrap: { position: 'relative' },
   topShade: {
     position: 'absolute',

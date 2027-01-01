@@ -1,8 +1,3 @@
-// Shape of the customer home feed response. Only `promoBanners` (+ `header`,
-// which colors the banner container) are consumed by the app right now —
-// `search`, `topIcons` and `sections` are typed for forward-compatibility
-// but not wired up to any screen yet.
-
 export interface HomeTrendingTerm {
   id: string;
   term: string;
@@ -19,12 +14,12 @@ export interface HomeSearchConfig {
 export interface PromoBanner {
   id: string;
   title: string;
-  subtitle: string;
-  /** Cutout/transparent-background image shown on the right of the banner. */
+  subtitle: string | null;
+  imageOnly?: boolean;
   imageUrl: string | null;
   ctaShown: boolean;
-  ctaTitle: string;
-  ctaRoute: string;
+  ctaTitle: string | null;
+  ctaRoute: string | null;
   displayOrder: number;
 }
 
@@ -40,6 +35,8 @@ export type HomeHeaderGradientDirection =
   | 'DIAGONAL_BOTTOM_RIGHT_TO_TOP_LEFT';
 
 export interface HomeHeaderConfig {
+  foregroundColor?: string;
+  activeCarousel?: 'PROMO' | 'IMAGE';
   id: string;
   backgroundType: HomeHeaderBackgroundType;
   solidColor: string | null;

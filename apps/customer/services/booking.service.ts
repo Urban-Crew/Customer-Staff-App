@@ -1,3 +1,4 @@
+import type { AttendeeDetails } from '@ub/shared-types';
 import { apiClient } from '../lib/apiClient';
 
 export interface BookingDetails {
@@ -19,6 +20,7 @@ export interface BookingDetails {
     phone: string;
     rating?: string;
   } | null;
+  attendee?: AttendeeDetails | null;
   address?: {
     formattedAddress: string;
     lat?: number;

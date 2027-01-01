@@ -1,29 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing } from 'react-native';
 import { Text } from '@ub/ui';
+import type { HomeSearchConfig } from '@ub/shared-types';
 
-const SEARCH_PLACEHOLDER_PREFIX = 'Search for';
-const SEARCH_PLACEHOLDER_TERMS = [
-  'electrician',
-  'plumber',
-  'AC repair',
-  'home cleaning',
-  'salon at home',
-];
 const SEARCH_PLACEHOLDER_INTERVAL_MS = 1500;
 
-export function AnimatedSearchPlaceholder({ color }: { color: string }) {
+export function AnimatedSearchPlaceholder({
+  color,
+  search,
+}: {
+  color: string;
+  search?: HomeSearchConfig;
+}) {
+  const terms = search?.trendingTerms ?? [];
+  const count = terms.length + 1;
   const [index, setIndex] = useState(0);
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (count === 1) return;
     const interval = setInterval(() => {
       Animated.parallel([
         Animated.timing(fadeAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
         Animated.timing(slideAnim, { toValue: -10, duration: 300, useNativeDriver: true }),
       ]).start(() => {
-        setIndex((prev) => (prev + 1) % SEARCH_PLACEHOLDER_TERMS.length);
+        setIndex((prev) => (prev + 1) % count);
         slideAnim.setValue(10);
         Animated.parallel([
           Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
@@ -38,23 +40,16 @@ export function AnimatedSearchPlaceholder({ color }: { color: string }) {
     }, SEARCH_PLACEHOLDER_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [fadeAnim, slideAnim]);
+  }, [count, fadeAnim, slideAnim]);
 
+  const term = terms[index - 1];
   return (
-    <View style={styles.row}>
-      <Text style={[styles.text, { color }]} numberOfLines={1}>
-        {SEARCH_PLACEHOLDER_PREFIX}{' '}
+    <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+      <Text style={{ fontSize: 16, letterSpacing: 0.2, color }} numberOfLines={1}>
+        {term
+          ? 'Search for ' + (term.displayLabel || term.term)
+          : search?.placeholder || 'Search for services'}
       </Text>
-      <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-        <Text style={[styles.text, { color }]} numberOfLines={1}>
-          {SEARCH_PLACEHOLDER_TERMS[index]}
-        </Text>
-      </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center' },
-  text: { fontSize: 16, letterSpacing: 0.2 },
-});

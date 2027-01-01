@@ -33,10 +33,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: 'absolute',
-    left: spacing.lg,
+    left: spacing.md,
     width: 36,
     height: 36,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'center',
   },
   title: { fontSize: 18, textAlign: 'center' },

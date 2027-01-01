@@ -1,3 +1,4 @@
+import { useTabBarClearance } from '../../hooks/useTabBarClearance';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,15 +17,18 @@ import {
   ShieldCheck,
   Star,
   UserCheck,
+  UserRound,
   ChevronRight,
 } from 'lucide-react-native';
 import { CalendarIcon } from '../../components/TabIcons';
 import { Button, cardStyle, radii, spacing, Text, useTheme, formatPrice } from '@ub/ui';
 import { useMyBookings } from '../../hooks/useBookings';
+import { attendeeLabel } from '../../services/attendee.service';
 import type { BookingDetails } from '../../services/booking.service';
 import { TabHeader } from '../../components/TabHeader';
 
 export default function BookingsScreen() {
+  const tabClearance = useTabBarClearance();
   const { colors } = useTheme();
   const { data: bookings, isLoading, refetch, isRefetching } = useMyBookings();
 
@@ -33,7 +37,7 @@ export default function BookingsScreen() {
       case 'PENDING_PAYMENT':
         return { label: 'Payment Pending', bg: '#fef3c7', text: '#92400e' };
       case 'BROADCASTING':
-        return { label: 'Finding Caregiver...', bg: '#e0f2fe', text: '#0369a1' };
+        return { label: 'Finding a caregiver', bg: '#e0f2fe', text: '#0369a1' };
       case 'ASSIGNED':
         return { label: 'Caregiver Assigned', bg: '#dcfce7', text: '#15803d' };
       case 'ARRIVED':
@@ -137,6 +141,15 @@ export default function BookingsScreen() {
           </View>
         ) : null}
 
+        {item.attendee && (
+          <View style={styles.addressRow}>
+            <UserRound size={14} color={colors.inkMuted} />
+            <Text style={[styles.addressText, { color: colors.inkMuted }]}>
+              Attendee · {attendeeLabel(item.attendee)}
+            </Text>
+          </View>
+        )}
+
         {/* Address */}
         {item.address?.formattedAddress ? (
           <View style={styles.addressRow}>
@@ -182,7 +195,7 @@ export default function BookingsScreen() {
           </Text>
         </View>
       ) : !bookings || bookings.length === 0 ? (
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingBottom: tabClearance }]}>
           <View
             style={[
               styles.icon,
@@ -213,7 +226,7 @@ export default function BookingsScreen() {
           data={bookings}
           keyExtractor={(item) => item.id}
           renderItem={renderBookingItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: tabClearance + spacing.md }]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -244,8 +257,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxl,
+    paddingHorizontal: spacing.md,
   },
   icon: {
     width: 60,
@@ -259,9 +271,8 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 17 },
   emptySubtitle: { fontSize: 14, textAlign: 'center', marginBottom: spacing.md, lineHeight: 20 },
   listContent: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
   bookingCard: {

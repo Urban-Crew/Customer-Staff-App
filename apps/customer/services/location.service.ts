@@ -22,28 +22,28 @@ export async function searchPlaces(
 interface ResolvedPlaceResponse {
   placeId?: string;
   formattedAddress: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
   latitude: number;
   longitude: number;
 }
 
-/**
- * Maps the backend's flat place into the app's ResolvedAddress. The API only
- * sends the formatted address + coordinates, so the short line, city, PIN and
- * country are derived from Google's "street, area, City, State PIN, Country"
- * formatted address (best effort — empty when a part isn't present).
- */
+// Older responses may only include the formatted address and coordinates.
 export function toResolvedAddress(place: ResolvedPlaceResponse): ResolvedAddress {
   const parts = place.formattedAddress
     .split(',')
     .map((p) => p.trim())
     .filter(Boolean);
-  // 6-digit PIN not glued to a '.' or other digits (so "25.612700" coordinates don't match).
-  const postalCode = place.formattedAddress.match(/(?:^|[^\d.])(\d{6})(?![\d.])/)?.[1] ?? '';
+  // Match a trailing Indian PIN in a component such as "Bihar 800001", never a GPS decimal.
+  const region = parts.find((part) => /(?:^|\s)[1-9]\d{5}$/.test(part));
+  const postalCode = region?.slice(-6) ?? '';
   return {
     formattedAddress: place.formattedAddress,
     shortLine: parts.slice(0, 2).join(', ') || place.formattedAddress,
-    city: parts.length >= 3 ? parts[parts.length - 3] : '',
-    postalCode,
+    city: place.city ?? (parts.length >= 3 ? parts[parts.length - 3] : ''),
+    state: place.state ?? region?.slice(0, -6).trim() ?? '',
+    postalCode: place.postalCode ?? postalCode,
     country: parts.length >= 2 ? parts[parts.length - 1] : '',
     coordinates: { latitude: place.latitude, longitude: place.longitude },
   };

@@ -18,6 +18,7 @@ import { spacing, useTheme } from './theme';
 
 export interface OnboardingLayoutProps {
   title: string;
+  horizontalPadding?: number;
   description?: ReactNode;
   onBack?: () => void;
   onSkip?: () => void;
@@ -30,6 +31,7 @@ export interface OnboardingLayoutProps {
 
 export function OnboardingLayout({
   title,
+  horizontalPadding = spacing.lg,
   description,
   onBack,
   onSkip,
@@ -40,6 +42,7 @@ export function OnboardingLayout({
   style,
 }: OnboardingLayoutProps) {
   const { colors } = useTheme();
+  const inset = { paddingHorizontal: horizontalPadding };
   // On web, clicks on inputs bubble to a parent Pressable and blur the field.
   const Container = Platform.OS === 'web' ? View : Pressable;
 
@@ -56,7 +59,7 @@ export function OnboardingLayout({
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.topNav}>
+          <View style={[styles.topNav, inset]}>
             <View style={styles.navLeft}>
               {onBack ? <BackButton onPress={onBack} /> : <View style={styles.navSpacer} />}
             </View>
@@ -70,7 +73,7 @@ export function OnboardingLayout({
 
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, inset]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
@@ -85,7 +88,7 @@ export function OnboardingLayout({
           </ScrollView>
 
           {footer || footnote || primaryAction ? (
-            <View style={styles.footer}>
+            <View style={[styles.footer, inset]}>
               {footer ?? (
                 <>
                   {footnote ? (
@@ -109,7 +112,6 @@ const styles = StyleSheet.create({
     // Fill the viewport so taps on the empty area below the inputs still land
     // on the ScrollView (which dismisses the keyboard with "handled" taps).
     flexGrow: 1,
-    paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
   },
@@ -117,7 +119,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
     minHeight: 56,
   },
   navLeft: {
@@ -145,7 +146,6 @@ const styles = StyleSheet.create({
   },
   footer: {
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.md + 10,
   },

@@ -1,76 +1,87 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { MapPin } from 'lucide-react-native';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton, radii, spacing, useTheme } from '@ub/ui';
-import type { PlaceSuggestion, ResolvedAddress } from '@ub/shared-types';
+import { TrueSheet } from '@lodev09/react-native-true-sheet';
+import { MapPin, X } from 'lucide-react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Checkbox, Input, Text, spacing, useTheme } from '@ub/ui';
+import { AddressSearch, type AddressSelection } from '../components/AddressSearch';
 import { describeLocationError } from '../services/location.service';
-import { usePlacesAutocomplete } from '../hooks/usePlacesAutocomplete';
-import { useResolvePlace } from '../hooks/useResolvePlace';
 import { useAddAddress } from '../hooks/useAddAddress';
 import { useLocationStore } from '../lib/store/locationStore';
 
 const LABELS = ['Home', 'Work', 'Other'] as const;
 
 export default function AddressAddScreen() {
+  const [selection, setSelection] = useState<AddressSelection | null>(null);
+
+  return (
+    <>
+      <AddressSearch onBack={() => router.back()} onSelect={setSelection} />
+      {selection && (
+        <AddressDetailsSheet selection={selection} onDismiss={() => setSelection(null)} />
+      )}
+    </>
+  );
+}
+
+function AddressDetailsSheet({
+  selection,
+  onDismiss,
+}: {
+  selection: AddressSelection;
+  onDismiss: () => void;
+}) {
   const { colors } = useTheme();
-  const [query, setQuery] = useState('');
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
-  const [resolved, setResolved] = useState<ResolvedAddress | null>(null);
+  const sheet = useRef<TrueSheet>(null);
+  const { address: resolved, placeId } = selection;
   const [label, setLabel] = useState<(typeof LABELS)[number]>('Home');
   const [flatNo, setFlatNo] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [city, setCity] = useState(resolved.city);
+  const [state, setState] = useState(resolved.state);
+  const [postalCode, setPostalCode] = useState(resolved.postalCode);
+  const [pinTouched, setPinTouched] = useState(false);
   const [landmark, setLandmark] = useState('');
   const [isDefault, setIsDefault] = useState(false);
 
-  const { suggestions, isSearching, error, sessionToken, resetSession } =
-    usePlacesAutocomplete(query);
-  const resolvePlace = useResolvePlace();
   const addAddress = useAddAddress();
   const setSelectedLocation = useLocationStore((s) => s.setAddress);
 
-  const handleSelectSuggestion = (suggestion: PlaceSuggestion) => {
-    resolvePlace.mutate(
-      { placeId: suggestion.placeId, sessionToken },
-      {
-        onSuccess: (address) => {
-          setResolved(address);
-          setSelectedPlaceId(suggestion.placeId);
-          resetSession();
-        },
-      },
-    );
-  };
+  const validPin = /^[1-9][0-9]{5}$/.test(postalCode);
+  const showPinError = !validPin && (pinTouched || postalCode.length >= 6);
+  const canSave =
+    validPin &&
+    [flatNo, streetAddress, landmark, city, state].every((field) => field.trim().length > 0) &&
+    !addAddress.isPending;
 
   const handleSave = () => {
-    if (!resolved || !flatNo.trim()) return;
+    if (!canSave) return;
+    Keyboard.dismiss();
     addAddress.mutate(
       {
         label,
         flatNo: flatNo.trim(),
-        areaText: resolved.shortLine,
-        landmark: landmark.trim() || undefined,
-        formattedAddr: resolved.formattedAddress,
-        googlePlaceId: selectedPlaceId ?? undefined,
+        streetAddress: streetAddress.trim(),
+        landmark: landmark.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        postalCode,
+        formattedAddr: [
+          flatNo.trim(),
+          streetAddress.trim(),
+          landmark.trim(),
+          city.trim(),
+          state.trim() + ' ' + postalCode,
+        ].join(', '),
+        googlePlaceId: placeId,
         latitude: resolved.coordinates.latitude,
         longitude: resolved.coordinates.longitude,
         isDefault,
       },
       {
-        onSuccess: (saved) => {
-          setSelectedLocation(saved);
+        onSuccess: async ({ saved }) => {
+          await setSelectedLocation(saved);
+          await sheet.current?.dismiss();
           router.back();
         },
       },
@@ -78,197 +89,137 @@ export default function AddressAddScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <StatusBar style="light" />
-      <SafeAreaView style={[styles.topBar, { backgroundColor: colors.primary }]} edges={['top']}>
-        <View style={styles.topBarRow}>
-          <BackButton onPress={() => router.back()} color="#fff" />
-          <TextInput
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setResolved(null);
-            }}
-            placeholder="Search for a building, street or area"
-            placeholderTextColor="rgba(255,255,255,0.5)"
-            style={styles.searchInput}
-            autoFocus
+    <TrueSheet
+      ref={sheet}
+      initialDetentIndex={0}
+      detents={[0.85, 1]}
+      grabber
+      cornerRadius={24}
+      backgroundColor={colors.background}
+      scrollable
+      scrollableOptions={{ keyboardScrollOffset: spacing.lg }}
+      dismissible={!addAddress.isPending}
+      onDidDismiss={onDismiss}
+    >
+      <View style={styles.header}>
+        <Text variant="heading" fontWeight="700" style={[styles.title, { color: colors.ink }]}>
+          Enter address details
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close address details"
+          hitSlop={10}
+          disabled={addAddress.isPending}
+          onPress={() => sheet.current?.dismiss()}
+        >
+          <X size={22} color={colors.ink} />
+        </Pressable>
+      </View>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.form}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.resolvedRow}>
+          <MapPin size={18} color={colors.ink} />
+          <Text style={[styles.resolvedText, { color: colors.ink }]} numberOfLines={2}>
+            {resolved.formattedAddress}
+          </Text>
+        </View>
+
+        {[
+          { label: 'House / flat / floor', value: flatNo, set: setFlatNo, hint: 'Flat 402' },
+          {
+            label: 'Street address',
+            value: streetAddress,
+            set: setStreetAddress,
+            hint: 'Boring Road',
+          },
+          { label: 'Landmark', value: landmark, set: setLandmark, hint: 'Opposite the park' },
+          { label: 'City', value: city, set: setCity, hint: 'Patna' },
+          { label: 'State', value: state, set: setState, hint: 'Bihar' },
+        ].map((field) => (
+          <View key={field.label}>
+            <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>{field.label} *</Text>
+            <Input
+              accessibilityLabel={field.label}
+              value={field.value}
+              onChangeText={field.set}
+              placeholder={field.hint}
+            />
+          </View>
+        ))}
+
+        <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>PIN code *</Text>
+        <Input
+          accessibilityLabel="PIN code"
+          value={postalCode}
+          onChangeText={setPostalCode}
+          onBlur={() => setPinTouched(true)}
+          keyboardType="number-pad"
+          autoComplete="postal-code"
+          placeholder="800001"
+          maxLength={6}
+          error={showPinError}
+        />
+        {showPinError && (
+          <Text accessibilityRole="alert" style={{ color: colors.error }}>
+            Enter a 6-digit PIN code starting with 1–9.
+          </Text>
+        )}
+
+        <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>Save as</Text>
+        <View style={styles.labelRow}>
+          {LABELS.map((option) => (
+            <Button
+              key={option}
+              label={option}
+              size="sm"
+              fullWidth={false}
+              variant={label === option ? 'primary' : 'secondary'}
+              onPress={() => setLabel(option)}
+            />
+          ))}
+        </View>
+
+        <Checkbox
+          label="Set as default address"
+          checked={isDefault}
+          onChange={setIsDefault}
+          style={styles.defaultRow}
+        />
+
+        {addAddress.isError ? (
+          <Text style={[styles.errorText, { color: colors.error }]}>
+            {describeLocationError(addAddress.error)}
+          </Text>
+        ) : null}
+
+        <View style={styles.saveRow}>
+          <Button
+            label="Save address"
+            onPress={handleSave}
+            disabled={!canSave}
+            loading={addAddress.isPending}
           />
         </View>
-      </SafeAreaView>
-
-      {resolved ? (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-            <View style={styles.resolvedRow}>
-              <MapPin size={18} color={colors.ink} />
-              <Text style={[styles.resolvedText, { color: colors.ink }]} numberOfLines={2}>
-                {resolved.formattedAddress}
-              </Text>
-            </View>
-
-            <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>
-              House / flat / floor *
-            </Text>
-            <TextInput
-              value={flatNo}
-              onChangeText={setFlatNo}
-              placeholder="e.g. Flat 402, Royal Residency"
-              placeholderTextColor={colors.placeholder}
-              style={[
-                styles.fieldInput,
-                {
-                  color: colors.ink,
-                  borderColor: colors.inputBorder,
-                  backgroundColor: colors.inputBg,
-                },
-              ]}
-            />
-
-            <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>Landmark</Text>
-            <TextInput
-              value={landmark}
-              onChangeText={setLandmark}
-              placeholder="e.g. Opposite Dominos"
-              placeholderTextColor={colors.placeholder}
-              style={[
-                styles.fieldInput,
-                {
-                  color: colors.ink,
-                  borderColor: colors.inputBorder,
-                  backgroundColor: colors.inputBg,
-                },
-              ]}
-            />
-
-            <Text style={[styles.fieldLabel, { color: colors.inkMuted }]}>Save as</Text>
-            <View style={styles.labelRow}>
-              {LABELS.map((option) => {
-                const active = option === label;
-                return (
-                  <Pressable
-                    key={option}
-                    onPress={() => setLabel(option)}
-                    style={[
-                      styles.labelChip,
-                      {
-                        backgroundColor: active ? colors.primary : colors.secondaryBg,
-                        borderColor: active ? colors.primary : colors.secondaryBorder,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: active ? colors.primaryText : colors.ink }}>
-                      {option}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Pressable style={styles.defaultRow} onPress={() => setIsDefault((v) => !v)}>
-              <Text style={{ color: colors.ink }}>Set as default address</Text>
-              <Switch value={isDefault} onValueChange={setIsDefault} />
-            </Pressable>
-
-            {addAddress.isError ? (
-              <Text style={[styles.errorText, { color: colors.error }]}>
-                {describeLocationError(addAddress.error)}
-              </Text>
-            ) : null}
-
-            <Pressable
-              onPress={handleSave}
-              disabled={!flatNo.trim() || addAddress.isPending}
-              style={[
-                styles.saveButton,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: !flatNo.trim() || addAddress.isPending ? 0.5 : 1,
-                },
-              ]}
-            >
-              {addAddress.isPending ? (
-                <ActivityIndicator color={colors.primaryText} />
-              ) : (
-                <Text style={[styles.saveButtonLabel, { color: colors.primaryText }]}>
-                  Save address
-                </Text>
-              )}
-            </Pressable>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      ) : (
-        <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
-          {suggestions.map((suggestion) => (
-            <Pressable
-              key={suggestion.placeId}
-              style={({ pressed }) => [
-                styles.resultRow,
-                { borderBottomColor: colors.hairline },
-                pressed && styles.pressed,
-              ]}
-              disabled={resolvePlace.isPending}
-              onPress={() => handleSelectSuggestion(suggestion)}
-            >
-              <MapPin size={18} color={colors.ink} />
-              <View style={styles.resultTextBlock}>
-                <Text style={[styles.resultPrimary, { color: colors.ink }]}>
-                  {suggestion.primaryText}
-                </Text>
-                <Text style={[styles.resultSecondary, { color: colors.inkMuted }]}>
-                  {suggestion.secondaryText}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-          {isSearching ? (
-            <ActivityIndicator style={styles.statusRow} size="small" color={colors.ink} />
-          ) : error ? (
-            <Text style={[styles.noResults, { color: colors.error }]}>
-              {describeLocationError(error)}
-            </Text>
-          ) : query.trim().length > 0 && suggestions.length === 0 ? (
-            <Text style={[styles.noResults, { color: colors.inkMuted }]}>
-              No matches yet — keep typing.
-            </Text>
-          ) : null}
-        </ScrollView>
-      )}
-    </View>
+      </ScrollView>
+    </TrueSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  flex: { flex: 1 },
-  topBar: {},
-  topBarRow: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.sm,
-    gap: spacing.xs,
   },
-  searchInput: { flex: 1, color: '#fff', fontSize: 17, paddingVertical: spacing.md },
-  pressed: { opacity: 0.6 },
-  results: { flex: 1 },
-  statusRow: { paddingVertical: spacing.lg },
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  resultTextBlock: { flex: 1 },
-  resultPrimary: { fontSize: 15, fontWeight: '600' },
-  resultSecondary: { fontSize: 13, marginTop: 2 },
-  noResults: { padding: spacing.lg, fontSize: 14 },
-  form: { padding: spacing.lg, gap: spacing.xs },
+  title: { fontSize: 19, flex: 1 },
+  scroll: { flex: 1 },
+  form: { paddingVertical: spacing.lg, paddingHorizontal: spacing.md, gap: spacing.xs },
   resolvedRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -277,32 +228,8 @@ const styles = StyleSheet.create({
   },
   resolvedText: { flex: 1, fontSize: 14 },
   fieldLabel: { fontSize: 12, marginTop: spacing.md, marginBottom: spacing.xs },
-  fieldInput: {
-    borderWidth: 1,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    fontSize: 15,
-  },
-  labelRow: { flexDirection: 'row', gap: spacing.sm },
-  labelChip: {
-    borderWidth: 1,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-  },
-  defaultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.lg,
-  },
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  defaultRow: { marginTop: spacing.lg },
   errorText: { marginTop: spacing.md, fontSize: 13 },
-  saveButton: {
-    marginTop: spacing.xl,
-    borderRadius: radii.md,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-  },
-  saveButtonLabel: { fontSize: 16, fontWeight: '700' },
+  saveRow: { marginTop: spacing.xl },
 });

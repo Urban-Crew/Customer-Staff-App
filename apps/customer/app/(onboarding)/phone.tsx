@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { Linking, Text } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
-import { OnboardingLayout, PhoneInput, useTheme, useToast } from '@ub/ui';
+import { OnboardingLayout, PhoneInput, useTheme, useToast, spacing } from '@ub/ui';
 import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
 import { describeOtpError, logAuthError, toE164 } from '../../lib/otp';
+import { useAuthStore } from '../../lib/store/authStore';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
 
 const TERMS_URL = 'https://ubcrew.in/terms';
@@ -35,15 +36,18 @@ export default function PhoneScreen() {
     });
   };
 
-  // Skipping phone/OTP entirely still needs a location before landing on
-  // home — location-confirm is what actually marks onboarding complete,
-  // same as the regular verified-login path.
-  const handleSkip = () => {
-    router.push('/(onboarding)/location-choice');
+  const handleSkip = async () => {
+    try {
+      await useAuthStore.getState().continueAsGuest();
+      router.push('/(onboarding)/location-choice');
+    } catch {
+      showError('Could not save your guest preference. Please try again.');
+    }
   };
 
   return (
     <OnboardingLayout
+      horizontalPadding={spacing.md}
       title="What's your number?"
       description="We'll text a 6-digit code to make sure it's really you."
       onSkip={handleSkip}

@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, View } from 'react-native';
 import { AxiosError } from '@ub/api-client';
 import type { UpdateProfileRequest } from '@ub/shared-types';
 import { Input, OnboardingLayout, Text, spacing, useTheme, useToast } from '@ub/ui';
+import { isValidEmail } from '../lib/email';
+import { EmailVerificationSheet } from '../components/EmailVerificationSheet';
 import { createLogger } from '../lib/logger';
 import { useAuthStore } from '../lib/store/authStore';
 import { realName, useProfile, useUpdateProfile } from '../services/profile.service';
 
 const log = createLogger('Profile');
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_NAME = 120;
 
 function describeError(err: unknown): string {
@@ -35,6 +36,7 @@ export default function AccountEditScreen() {
 
   const [name, setName] = useState(savedName);
   const [email, setEmail] = useState(savedEmail);
+  const [pending, setPending] = useState<UpdateProfileRequest & { email: string }>();
   const [touched, setTouched] = useState(false);
 
   // Fill the form with the server copy when it arrives, unless the user already started typing.
@@ -54,7 +56,7 @@ export default function AccountEditScreen() {
   }
 
   const emailError =
-    trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)
+    patch.email && !isValidEmail(patch.email)
       ? 'Enter a valid email address.'
       : !trimmedEmail && savedEmail
         ? 'Email can’t be removed once added — enter a new one instead.'
@@ -64,7 +66,12 @@ export default function AccountEditScreen() {
   const canSave = hasChanges && !emailError && !nameError;
 
   const handleSave = () => {
-    if (!canSave || save.isPending) return;
+    if (!canSave || save.isPending || pending) return;
+    if (patch.email) {
+      Keyboard.dismiss();
+      setPending({ ...patch, email: patch.email });
+      return;
+    }
     save.mutate(patch, {
       onSuccess: () => {
         showSuccess('Account details updated.');
@@ -86,9 +93,10 @@ export default function AccountEditScreen() {
 
   return (
     <OnboardingLayout
+      horizontalPadding={spacing.md}
       title="Edit account details"
       description={phone ? `Signed in with ${phone}` : undefined}
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/account'))}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/account'))}
       primaryAction={{
         label: 'Save changes',
         onPress: handleSave,
@@ -135,7 +143,6 @@ export default function AccountEditScreen() {
               autoCorrect={false}
               autoComplete="email"
               textContentType="emailAddress"
-              maxLength={255}
               returnKeyType="done"
               onSubmitEditing={handleSave}
               error={!!emailError}
@@ -155,6 +162,20 @@ export default function AccountEditScreen() {
             </Text>
           ) : null}
         </>
+      )}
+      {pending && (
+        <EmailVerificationSheet
+          changes={pending}
+          onCancel={(address) => {
+            setPending(undefined);
+            setEmail(address);
+          }}
+          onVerified={() => {
+            setPending(undefined);
+            showSuccess('Email verified and account details updated.');
+            router.back();
+          }}
+        />
       )}
     </OnboardingLayout>
   );

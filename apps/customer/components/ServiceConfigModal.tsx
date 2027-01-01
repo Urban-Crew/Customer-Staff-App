@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -18,38 +16,40 @@ import { router } from 'expo-router';
 import { Button, cardStyle, radii, spacing, Text, useTheme, useToast, formatPrice } from '@ub/ui';
 import { useAddToCart } from '../hooks/useCart';
 import { useAuthStore } from '../lib/store/authStore';
+import type { Service } from '@ub/shared-types';
 import { OptionChip } from './OptionChip';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const uniqueSorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
-export interface ServiceConfigItem {
-  id: string;
-  name: string;
-  categoryName?: string;
-  imageUrl?: string;
-  variants?: Array<{
-    id: string;
-    name: string;
-    price: number;
-    description?: string;
-    pricingModel?: string;
-    includesGst?: boolean;
-    taxRatePct?: number;
-    shiftDays?: number | null;
-    shiftCount?: number | null;
-    dayCount?: number | null;
-  }>;
-  addons?: Array<{
-    id: string;
-    name: string;
-    price: number;
-  }>;
+function ServiceDescription({ description }: { description: string }) {
+  const { colors } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const compact = description.replace(/\s+/g, ' ');
+  const preview =
+    compact.length > 110 ? compact.slice(0, 110).replace(/\s+\S*$/, '') + '…' : compact;
+
+  return (
+    <Text style={[styles.description, { color: colors.inkMuted }]}>
+      {expanded ? description : preview}
+      {preview !== compact && (
+        <Text
+          accessibilityRole="link"
+          accessibilityState={{ expanded }}
+          fontWeight="600"
+          style={[styles.descriptionLink, { color: colors.primary }]}
+          onPress={() => setExpanded(!expanded)}
+        >
+          {expanded ? ' View less' : ' View more'}
+        </Text>
+      )}
+    </Text>
+  );
 }
 
 interface ServiceConfigModalProps {
   visible: boolean;
-  service: ServiceConfigItem | null;
+  service: Service | null;
   onClose: () => void;
   initialVariantId?: string;
 }
@@ -65,13 +65,13 @@ export function ServiceConfigModal({
   const { showToast } = useToast();
   const { mutate: addToCart, isPending } = useAddToCart();
 
+  const description = service?.fullDescription?.trim() || service?.description?.trim();
   const availableVariants = service?.variants || [];
   const availableAddons = service?.addons || [];
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [quantity, setQuantity] = useState<number>(1);
-  const [notes, setNotes] = useState<string>('');
 
   // TrueSheet is imperative: mirror the `visible` prop onto present/dismiss.
   const { height: windowHeight } = useWindowDimensions();
@@ -81,32 +81,6 @@ export function ServiceConfigModal({
     if (!sheet) return;
     (visible ? sheet.present() : sheet.dismiss()).catch(() => undefined);
   }, [visible]);
-
-  // Care-notes input sits at the very bottom of the body. Focusing it expands
-  // the sheet to full height (detent 1) and, once the keyboard is up, scrolls
-  // the body to the end so the input isn't hidden behind the keyboard/footer.
-  const scrollRef = React.useRef<ScrollView>(null);
-  const handleNotesFocus = () => {
-    sheetRef.current?.resize(1).catch(() => undefined);
-    const scrollToEnd = () => scrollRef.current?.scrollToEnd({ animated: true });
-    if (Keyboard.isVisible()) {
-      // Keyboard already open (e.g. refocus) — scroll right away.
-      scrollToEnd();
-      return;
-    }
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      sub.remove();
-      clearTimeout(fallback);
-      // Let the sheet resize settle before scrolling.
-      setTimeout(scrollToEnd, 150);
-    };
-    const sub = Keyboard.addListener('keyboardDidShow', finish);
-    // No soft keyboard (e.g. hardware keyboard) — don't leave the listener behind.
-    const fallback = setTimeout(finish, 800);
-  };
 
   React.useEffect(() => {
     if (service?.variants && service.variants.length > 0) {
@@ -119,7 +93,6 @@ export function ServiceConfigModal({
     }
     setSelectedAddonIds([]);
     setQuantity(1);
-    setNotes('');
   }, [service?.id, initialVariantId]);
 
   // Shift × Days grid: every SHIFT_BASED variant with both axes set is one grid cell.
@@ -189,7 +162,6 @@ export function ServiceConfigModal({
         serviceId: service.id,
         variantId: activeVariant.id,
         quantity: effectiveQuantity,
-        notes: notes.trim() || undefined,
         addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
       },
       {
@@ -207,14 +179,9 @@ export function ServiceConfigModal({
   return (
     <TrueSheet
       ref={sheetRef}
-      // Opens at 'auto' (content height, capped below); index 1 = full height,
-      // used when the care-notes input is focused.
       detents={['auto', 1]}
       maxContentHeight={windowHeight * 0.85}
       scrollable
-      scrollableOptions={{ keyboardScrollOffset: spacing.lg }}
-      // Lift the fixed Total / Add to Cart footer a little clear of the keyboard.
-      footerOptions={{ keyboardOffset: spacing.md }}
       cornerRadius={radii.squircle}
       backgroundColor={colors.background}
       onDidDismiss={() => {
@@ -274,18 +241,10 @@ export function ServiceConfigModal({
       footerStyle={{ backgroundColor: colors.background, paddingBottom: insets.bottom }}
     >
       {service ? (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.body}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {description ? <ServiceDescription key={service.id} description={description} /> : null}
           {isGrid ? (
             <>
-              <Text style={[styles.helperText, { color: colors.inkMuted }]}>
-                Select how many shifts you need each day. Then choose how many days the service
-                should continue.
-              </Text>
               <Text fontWeight="700" style={styles.sectionHeader}>
                 Select Duration
               </Text>
@@ -484,39 +443,23 @@ export function ServiceConfigModal({
               A caregiver will assess the request and provide a quote before booking.
             </Text>
           )}
-          {/* Special Instructions */}
-          <Text fontWeight="700" style={styles.sectionHeader}>
-            Patient Care Notes (Optional)
-          </Text>
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="E.g. Bedridden patient, post-op dressing, wheelchair assist..."
-            placeholderTextColor={colors.inkFaint}
-            multiline
-            numberOfLines={2}
-            onFocus={handleNotesFocus}
-            style={[
-              styles.notesInput,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                color: colors.ink,
-              },
-            ]}
-          />
         </ScrollView>
+      ) : visible ? (
+        <ActivityIndicator style={styles.loading} color={colors.primary} />
       ) : null}
     </TrueSheet>
   );
 }
 
 const styles = StyleSheet.create({
+  loading: { paddingVertical: spacing.xxl },
+  description: { fontSize: 14, lineHeight: 21, marginBottom: spacing.md },
+  descriptionLink: { textDecorationLine: 'underline' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
   },
@@ -548,18 +491,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
   },
   sectionHeader: {
     fontSize: 14,
     marginBottom: spacing.xs,
     marginTop: spacing.sm,
-  },
-  helperText: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: spacing.sm,
   },
   chipRow: {
     flexDirection: 'row',
@@ -676,19 +614,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 15,
   },
-  notesInput: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    padding: spacing.sm,
-    fontSize: 13,
-    marginBottom: spacing.xl,
-    minHeight: 60,
-  },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: 1,
   },

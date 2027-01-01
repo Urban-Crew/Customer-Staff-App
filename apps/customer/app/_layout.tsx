@@ -1,3 +1,4 @@
+import { ServicePickerProvider } from '../components/ServicePicker';
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -78,7 +79,9 @@ export default function RootLayout() {
           <ThemeProvider>
             <ToastProvider>
               <QueryClientProvider client={queryClient}>
-                <Stack screenOptions={{ headerShown: false }} />
+                <ServicePickerProvider>
+                  <Stack screenOptions={{ headerShown: false }} />
+                </ServicePickerProvider>
                 <StatusBar style="dark" />
               </QueryClientProvider>
             </ToastProvider>

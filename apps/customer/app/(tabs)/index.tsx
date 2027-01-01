@@ -1,25 +1,22 @@
+import { useTabBarClearance } from '../../hooks/useTabBarClearance';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { setStatusBarStyle, StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import type { TrueSheet } from '@lodev09/react-native-true-sheet';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MapPin } from 'lucide-react-native';
+import { ChevronDown } from 'lucide-react-native';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   View,
-  type LayoutChangeEvent,
+  useAnimatedValue,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, {
-  runOnJS,
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useSharedValue,
-} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, Text, useTheme } from '@ub/ui';
 import type { HomeHeaderConfig, HomeHeaderGradientDirection } from '@ub/shared-types';
 import type { SelectedAddress } from '../../lib/store/locationStore';
@@ -32,15 +29,20 @@ import {
 import { HomeSections } from '../../components/HomeSections';
 import { HomeSearchRow } from '../../components/HomeSearchRow';
 import { PromoBanners } from '../../components/PromoBanners';
+import { ProfileIcon } from '../../components/TabIcons';
+import { SupportIcon } from '../../components/SupportIcon';
+import { contactSupport } from '../../lib/support';
 import { TopIconsGrid } from '../../components/TopIconsGrid';
 import { useHomeFeed } from '../../hooks/useHomeFeed';
 import { useLocationStore } from '../../lib/store/locationStore';
 
-// Scroll offset (px) past which the address row has scrolled out and the
-// floating search bar should be fully visible/interactive. Crossfades over
-// a small range leading up to it, rather than popping in at one instant.
-const FLOAT_THRESHOLD = 40;
-const FLOAT_FADE_RANGE = 16;
+function foregroundBrightness(hex: string) {
+  const rgb = hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+  const red = parseInt(rgb.slice(1, 3), 16);
+  const green = parseInt(rgb.slice(3, 5), 16);
+  const blue = parseInt(rgb.slice(5, 7), 16);
+  return 0.299 * red + 0.587 * green + 0.114 * blue;
+}
 
 const GRADIENT_POINTS: Record<
   HomeHeaderGradientDirection,
@@ -85,6 +87,7 @@ function HeaderFill({
 }
 
 export default function HomeScreen() {
+  const tabClearance = useTabBarClearance();
   const { colors } = useTheme();
   const cartBarVisible = useFloatingCartBarVisible();
   const insets = useSafeAreaInsets();
@@ -94,69 +97,45 @@ export default function HomeScreen() {
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
   const addressSheetRef = useRef<TrueSheet>(null);
 
-  const scrollY = useSharedValue(0);
-  const floatingShown = useSharedValue(false);
-  const [floatingVisible, setFloatingVisible] = useState(false);
-  // Measured height of the colored zone's actual content (address row +
-  // search row + promo banner), so the backdrop always matches it exactly
-  // instead of a guessed fixed height — otherwise a 2-line banner title (or
-  // the promo image standing at its bottom) can spill past a too-short
-  // backdrop onto the white background below it.
-  const [colorZoneHeight, setColorZoneHeight] = useState(260);
-  const handleColorZoneLayout = (event: LayoutChangeEvent) => {
-    setColorZoneHeight(event.nativeEvent.layout.height);
-  };
+  // One continuous background spans the fixed header and the carousel at rest.
+  const feedRef = useRef<View>(null);
+  const scrollY = useAnimatedValue(0);
+  // Cover the blur tint with the matching full-height fill until content scrolls under the bar.
+  const fillOpacity = scrollY.interpolate({
+    inputRange: [0, 32],
+    outputRange: [1, 0.65],
+    extrapolate: 'clamp',
+  });
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [bannerHeight, setBannerHeight] = useState(0);
 
   useEffect(() => {
     hydrateLocation();
   }, [hydrateLocation]);
-
-  const scrollHandler = useAnimatedScrollHandler((event) => {
-    scrollY.value = event.contentOffset.y;
-    const shouldShow = event.contentOffset.y > FLOAT_THRESHOLD;
-    if (shouldShow !== floatingShown.value) {
-      floatingShown.value = shouldShow;
-      runOnJS(setFloatingVisible)(shouldShow);
-    }
-  });
-
-  const floatingStyle = useAnimatedStyle(() => {
-    const start = FLOAT_THRESHOLD - FLOAT_FADE_RANGE;
-    const raw = (scrollY.value - start) / FLOAT_FADE_RANGE;
-    const progress = Math.min(1, Math.max(0, raw));
-    return {
-      opacity: progress,
-      transform: [{ translateY: (1 - progress) * -6 }],
-    };
-  });
-
-  // Exact inverse of floatingStyle's opacity, computed from the same
-  // scrollY — so the inline row and the floating copy are never both
-  // (partially) visible at once, in either scroll direction.
-  const inlineNavStyle = useAnimatedStyle(() => {
-    const start = FLOAT_THRESHOLD - FLOAT_FADE_RANGE;
-    const raw = (scrollY.value - start) / FLOAT_FADE_RANGE;
-    const progress = Math.min(1, Math.max(0, raw));
-    return { opacity: 1 - progress };
-  });
 
   const handleSelectAddress = (address: SelectedAddress) => {
     setSelectedAddress(address);
     addressSheetRef.current?.dismiss();
   };
 
-  // Tabs stay mounted, so <StatusBar> below won't re-apply when returning
-  // from a tab that changed it (e.g. Cart sets dark) — re-assert on focus.
+  const foreground = homeFeed?.header?.foregroundColor ?? '#FFFFFF';
+  const brightness = foregroundBrightness(foreground);
+  const statusStyle = isLoading || brightness < 128 ? 'dark' : 'light';
+
+  // Tabs stay mounted. Only the focused home screen owns this status bar style.
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle(isLoading ? 'dark' : 'light');
-    }, [isLoading]),
+      setStatusBarStyle(statusStyle);
+      return () => setStatusBarStyle('dark');
+    }, [statusStyle]),
   );
+
+  const appBarHeight = insets.top + headerHeight;
+  const backdropHeight = appBarHeight + bannerHeight;
 
   if (isLoading) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
-        <StatusBar style="dark" />
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
@@ -164,49 +143,41 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <StatusBar style="light" />
-      <View style={[styles.backdrop, { height: insets.top + colorZoneHeight }]}>
-        <HeaderFill
-          header={homeFeed?.header}
-          fallback={colors.primary}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+      <BlurTargetView ref={feedRef} style={styles.root}>
+        <View style={[styles.backdrop, { height: backdropHeight }]}>
+          <HeaderFill
+            header={homeFeed?.header}
+            fallback={colors.primary}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
 
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
         <Animated.ScrollView
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+            useNativeDriver: true,
+          })}
+          scrollEventThrottle={16}
           style={styles.scroll}
+          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={[
             styles.scrollContent,
+            { paddingTop: appBarHeight },
             // Room for the floating cart bar so the last section can scroll above it.
-            cartBarVisible && { paddingBottom: FLOATING_CART_BAR_HEIGHT },
+            {
+              paddingBottom:
+                tabClearance + (cartBarVisible ? FLOATING_CART_BAR_HEIGHT + spacing.sm : 0),
+            },
           ]}
-          onScroll={scrollHandler}
-          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         >
-          <View onLayout={handleColorZoneLayout}>
-            <Pressable
-              style={({ pressed }) => [styles.locationRow, pressed && styles.pressed]}
-              onPress={() => addressSheetRef.current?.present()}
-              hitSlop={8}
-            >
-              <MapPin size={16} color="#fff" />
-              <Text fontWeight="600" style={styles.locationLabel} numberOfLines={1}>
-                {(selectedAddress as any)?.formattedAddress ||
-                  (selectedAddress as any)?.formattedAddr ||
-                  (selectedAddress as any)?.shortLine ||
-                  'Select delivery address'}
-              </Text>
-            </Pressable>
-
-            <Animated.View style={[styles.navRow, inlineNavStyle]}>
-              <HomeSearchRow onPressSearch={() => router.push('/search')} />
-            </Animated.View>
-
-            <View style={styles.bannersWrap}>
-              <PromoBanners banners={homeFeed?.promoBanners ?? []} />
-            </View>
+          <View
+            style={styles.bannersWrap}
+            onLayout={(event) => setBannerHeight(event.nativeEvent.layout.height)}
+          >
+            <PromoBanners
+              key={homeFeed?.header?.activeCarousel ?? 'PROMO'}
+              banners={homeFeed?.promoBanners ?? []}
+            />
           </View>
 
           <View style={[styles.body, { backgroundColor: colors.background }]}>
@@ -214,21 +185,74 @@ export default function HomeScreen() {
             <HomeSections sections={homeFeed?.sections ?? []} />
           </View>
         </Animated.ScrollView>
-      </SafeAreaView>
+      </BlurTargetView>
 
-      <Animated.View
-        pointerEvents={floatingVisible ? 'auto' : 'none'}
-        style={[styles.floatingHeader, floatingStyle, { paddingTop: insets.top }]}
-      >
-        <HeaderFill
-          header={homeFeed?.header}
-          fallback={colors.primary}
+      <View style={[styles.appBar, { paddingTop: insets.top }]}>
+        <BlurView
+          pointerEvents="none"
           style={StyleSheet.absoluteFill}
+          blurTarget={feedRef}
+          blurMethod="dimezisBlurView"
+          intensity={60}
+          tint={statusStyle === 'light' ? 'dark' : 'light'}
         />
-        <View style={styles.navRow}>
-          <HomeSearchRow onPressSearch={() => router.push('/search')} />
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.backdrop, { height: backdropHeight, opacity: fillOpacity }]}
+        >
+          <HeaderFill
+            header={homeFeed?.header}
+            fallback={colors.primary}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+        <View onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
+          <View style={styles.locationRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+              onPress={() => router.push('/account')}
+              style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
+            >
+              <View style={styles.avatar}>
+                <ProfileIcon color="#fff" size={23} />
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Choose a delivery address"
+              style={({ pressed }) => [styles.addressButton, pressed && styles.pressed]}
+              onPress={() => addressSheetRef.current?.present()}
+            >
+              <View style={styles.deliveryRow}>
+                <Text fontWeight="800" style={[styles.deliveryLabel, { color: foreground }]}>
+                  Delivering to
+                </Text>
+                <ChevronDown color={foreground} size={15} strokeWidth={2.5} />
+              </View>
+              <Text
+                fontWeight="500"
+                style={[styles.locationLabel, { color: foreground }]}
+                numberOfLines={1}
+              >
+                {selectedAddress?.formattedAddress || 'Select delivery address'}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Contact support"
+              onPress={contactSupport}
+              style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
+            >
+              <SupportIcon color={foreground} size={23} />
+            </Pressable>
+          </View>
+
+          <View style={styles.navRow}>
+            <HomeSearchRow search={homeFeed?.search} onPressSearch={() => router.push('/search')} />
+          </View>
         </View>
-      </Animated.View>
+      </View>
 
       <FloatingCartBar aboveTabBar />
 
@@ -244,30 +268,37 @@ const styles = StyleSheet.create({
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+    paddingLeft: spacing.md - 3,
+    paddingRight: spacing.md - 8,
     paddingTop: spacing.sm,
   },
-  locationLabel: { flex: 1, color: '#fff', fontSize: 13 },
+  headerAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  avatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addressButton: { flex: 1, minHeight: 44, justifyContent: 'center' },
+  deliveryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  deliveryLabel: { fontSize: 15, lineHeight: 21 },
+  locationLabel: { fontSize: 13, lineHeight: 18 },
   pressed: { opacity: 0.6 },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
   },
-  safeArea: { flex: 1 },
+  appBar: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1 },
-  bannersWrap: { marginTop: spacing.xs },
+  bannersWrap: { paddingTop: spacing.xs },
   body: { flex: 1, minHeight: 400, paddingTop: spacing.sm },
-  floatingHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    overflow: 'hidden',
-  },
 });

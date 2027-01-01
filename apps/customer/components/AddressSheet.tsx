@@ -5,6 +5,7 @@ import { MapPin, Plus } from 'lucide-react-native';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Text, spacing, useTheme } from '@ub/ui';
 import type { SavedAddress } from '@ub/shared-types';
+import { formatDeliveryAddress } from '../services/address.service';
 import { useAddresses } from '../hooks/useAddresses';
 
 export interface AddressSheetProps {
@@ -91,7 +92,7 @@ export const AddressSheet = forwardRef<TrueSheet, AddressSheetProps>(function Ad
                   {item.isDefault ? '  ·  Default' : ''}
                 </Text>
                 <Text style={[styles.addressLine, { color: colors.inkMuted }]} numberOfLines={2}>
-                  {item.formattedAddress}
+                  {formatDeliveryAddress(item)}
                 </Text>
                 {!item.isServiceable ? (
                   <Text style={[styles.notServiceable, { color: colors.error }]}>
@@ -108,13 +109,13 @@ export const AddressSheet = forwardRef<TrueSheet, AddressSheetProps>(function Ad
 });
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  header: { paddingHorizontal: spacing.md, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   title: { fontSize: 18 },
   addRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginHorizontal: spacing.lg,
+    marginHorizontal: spacing.md,
     marginBottom: spacing.sm,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -131,7 +132,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   centerState: { alignItems: 'center', paddingVertical: spacing.xxl },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
+  list: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   addressRow: {
     flexDirection: 'row',
     gap: spacing.sm,

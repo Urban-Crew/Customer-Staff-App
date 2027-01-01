@@ -14,7 +14,7 @@ interface AuthState {
   isAuthenticated: boolean;
   /** Echoes verify-otp's `isNewUser` for the session just started — false once logged out. */
   isNewUser: boolean;
-  /** True once the user has explicitly skipped phone/OTP login and completed the guest location flow instead. Persisted, so they land straight back on home next launch instead of the login screen. */
+  /** Persisted as soon as the user skips sign-in, even before location setup. */
   isGuest: boolean;
   /** True until we've checked SecureStore/AsyncStorage for an existing session. */
   isHydrating: boolean;
@@ -89,6 +89,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   continueAsGuest: async () => {
+    if (get().isAuthenticated) return;
     await AsyncStorage.setItem(GUEST_STORAGE_KEY, 'true');
     set({ isGuest: true });
   },
@@ -107,8 +108,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 }));
 
-// A refresh failure in the api client (see lib/apiClient.ts) means the
-// session is no longer valid — drop the app back to a logged-out state.
+// A guest can receive a 401 without ever having had a session to revoke.
 setAuthFailureListener(() => {
-  useAuthStore.getState().logout();
+  const auth = useAuthStore.getState();
+  if (auth.isAuthenticated) void auth.logout();
 });

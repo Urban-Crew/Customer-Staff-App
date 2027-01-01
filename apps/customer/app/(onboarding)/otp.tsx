@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { Clock, MessageSquare } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { OtpResend } from '../../components/OtpResend';
+import { StyleSheet, Text } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
-import { Button, OnboardingLayout, OtpInput, useTheme, useToast } from '@ub/ui';
+import { OnboardingLayout, OtpInput, useTheme, useToast, spacing } from '@ub/ui';
 import { sendPhoneCode } from '../../lib/firebasePhoneAuth';
 import { describeOtpError, logAuthError, toE164 } from '../../lib/otp';
 import { useAuthStore } from '../../lib/store/authStore';
@@ -154,12 +154,12 @@ export default function OtpScreen() {
     });
   };
 
-  const timerLabel = `00:${String(Math.max(secondsLeft, 0)).padStart(2, '0')}`;
   const busy = submitting || resendOtp.isPending;
   const error = verifyOtp.error ?? resendOtp.error;
 
   return (
     <OnboardingLayout
+      horizontalPadding={spacing.md}
       title="Enter the code"
       onBack={() => {
         if (router.canGoBack()) {
@@ -188,28 +188,13 @@ export default function OtpScreen() {
         <Text style={[styles.error, { color: colors.error }]}>{describeOtpError(error)}</Text>
       ) : null}
 
-      {secondsLeft > 0 ? (
-        <View style={styles.timerRow}>
-          <Clock size={16} color={colors.inkMuted} />
-          <Text style={[styles.timerLabel, { color: colors.inkMuted }]}>{timerLabel}</Text>
-        </View>
-      ) : (
-        <View style={styles.resendBlock}>
-          <Text style={[styles.resendLabel, { color: colors.inkMuted }]}>Didn't get the code?</Text>
-          <View style={styles.resendRow}>
-            <Button
-              label="Resend SMS"
-              variant="secondary"
-              size="sm"
-              fullWidth={false}
-              icon={<MessageSquare size={16} color={colors.secondaryText} />}
-              onPress={handleResend}
-              disabled={busy}
-              loading={resendOtp.isPending}
-            />
-          </View>
-        </View>
-      )}
+      <OtpResend
+        channel="SMS"
+        secondsLeft={secondsLeft}
+        onResend={handleResend}
+        disabled={busy}
+        loading={resendOtp.isPending}
+      />
     </OnboardingLayout>
   );
 }
@@ -217,9 +202,4 @@ export default function OtpScreen() {
 const styles = StyleSheet.create({
   phone: { fontWeight: '700' },
   error: { fontSize: 13 },
-  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  timerLabel: { fontSize: 14 },
-  resendBlock: { gap: 12 },
-  resendLabel: { fontSize: 14 },
-  resendRow: { flexDirection: 'row', gap: 12 },
 });

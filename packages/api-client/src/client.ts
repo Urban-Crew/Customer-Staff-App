@@ -60,7 +60,7 @@ export function createApiClient(config: ApiClientConfig): AxiosInstance {
       const url = `${requestConfig.baseURL ?? ''}${requestConfig.url ?? ''}`;
       console.log(`[API] → ${method} ${url}`, {
         params: requestConfig.params,
-        data: requestConfig.data,
+        data: requestConfig.url === '/api/v1/customer/profile' ? '[REDACTED]' : requestConfig.data,
         headers: redactHeaders(requestConfig.headers),
       });
       return requestConfig;

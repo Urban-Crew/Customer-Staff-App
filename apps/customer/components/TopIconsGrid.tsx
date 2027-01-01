@@ -1,3 +1,4 @@
+import { useServicePicker } from './ServicePicker';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -39,27 +40,16 @@ function EntityIcon({ uri, color }: { uri: string | null; color: string }) {
   );
 }
 
-/**
- * 3-column grid of the home feed's `topIcons` — CATEGORY, SUB_CATEGORY,
- * SERVICE_VARIANT and SERVICE all share the same `{name, slug, iconUrl}`
- * entity shape, so nothing here branches on entityType yet (per-type
- * behavior is still TBD). A trailing "All Services" tile — not from the
- * API — always closes out the grid, using the same icon as the bottom
- * nav's Services tab.
- */
 export function TopIconsGrid({ topIcons, showAllServices = true }: TopIconsGridProps) {
   const { colors } = useTheme();
+  const openPicker = useServicePicker();
   const sorted = [...topIcons].sort((a, b) => a.displayOrder - b.displayOrder);
 
   const handleItemPress = (item: TopIconsGridProps['topIcons'][number]) => {
     if (item.entityType === 'SERVICE' || item.entityType === 'SERVICE_VARIANT') {
-      router.push({
-        pathname: '/service-detail',
-        params:
-          item.entityType === 'SERVICE'
-            ? { serviceId: item.entityId }
-            : { variantId: item.entityId },
-      });
+      openPicker(
+        item.entityType === 'SERVICE' ? { serviceId: item.entityId } : { variantId: item.entityId },
+      );
     } else if (item.entityType === 'CATEGORY' && item.entity.hasSubCategories !== true) {
       router.push({
         pathname: '/category-services',

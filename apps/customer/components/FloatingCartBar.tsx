@@ -5,6 +5,7 @@ import { ChevronRight, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { spacing, Text, useTheme, formatPrice } from '@ub/ui';
+import { useTabBarClearance } from '../hooks/useTabBarClearance';
 import { useCart } from '../hooks/useCart';
 import { CartIcon } from './CartIcon';
 
@@ -35,7 +36,7 @@ export function useFloatingCartBarVisible(): boolean {
 
 interface FloatingCartBarProps {
   /**
-   * True on tab screens: overlays content, flush on top of the bottom tab bar.
+   * True on tab screens: overlays content, above the floating navigation.
    * Otherwise render it as the last child of the screen's column layout.
    */
   aboveTabBar?: boolean;
@@ -44,6 +45,7 @@ interface FloatingCartBarProps {
 export function FloatingCartBar({ aboveTabBar = false }: FloatingCartBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const tabClearance = useTabBarClearance();
   const { data: cart } = useCart();
   const visible = useFloatingCartBarVisible();
   const dismiss = useCartBarDismissal((s) => s.dismiss);
@@ -57,10 +59,10 @@ export function FloatingCartBar({ aboveTabBar = false }: FloatingCartBarProps) {
       style={[
         styles.bar,
         { backgroundColor: colors.success },
-        // On tab screens it overlays the content, flush on the tab bar. Elsewhere
+        // On tab screens it overlays the content, above the navigation. Elsewhere
         // it's the last row of the screen (below any footer button, never over
         // it) and extends the green under the home indicator.
-        aboveTabBar ? styles.overlay : { paddingBottom: insets.bottom },
+        aboveTabBar ? [styles.overlay, { bottom: tabClearance }] : { paddingBottom: insets.bottom },
       ]}
     >
       <Pressable
@@ -94,7 +96,13 @@ export function FloatingCartBar({ aboveTabBar = false }: FloatingCartBarProps) {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'stretch' },
-  overlay: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 99 },
+  overlay: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    borderRadius: 26,
+    zIndex: 99,
+  },
   main: {
     flex: 1,
     minHeight: FLOATING_CART_BAR_HEIGHT,

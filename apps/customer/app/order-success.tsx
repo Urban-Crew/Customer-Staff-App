@@ -34,8 +34,7 @@ export default function OrderSuccessScreen() {
           Booking Placed!
         </Text>
         <Text style={[styles.subtitle, { color: colors.inkMuted }]}>
-          Your service booking has been confirmed and is now broadcasting to nearby certified
-          caregivers.
+          Your booking is confirmed. We’re looking for a certified caregiver near you.
         </Text>
 
         {/* Order Details Card */}
@@ -74,7 +73,7 @@ export default function OrderSuccessScreen() {
           <View style={styles.statusRow}>
             <Clock size={16} color={colors.primary} />
             <Text style={[styles.statusText, { color: colors.ink }]}>
-              Status: <Text fontWeight="700">Broadcasting to candidate crew</Text>
+              Status: <Text fontWeight="700">Finding a caregiver</Text>
             </Text>
           </View>
 
@@ -133,7 +132,7 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.xl,
     alignItems: 'center',
   },
@@ -156,7 +155,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     marginBottom: spacing.xl,
     lineHeight: 20,
-    paddingHorizontal: spacing.md,
   },
   card: {
     width: '100%',
@@ -205,7 +203,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.lg,
-    paddingHorizontal: spacing.sm,
   },
   trustText: {
     fontSize: 12,
@@ -213,7 +210,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   footer: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: 1,
   },

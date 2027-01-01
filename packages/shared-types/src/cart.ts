@@ -102,7 +102,29 @@ export interface ApplyCouponPayload {
   code: string;
 }
 
+export const ATTENDEE_RELATIONS = [
+  'Mother',
+  'Father',
+  'Son',
+  'Daughter',
+  'Guardian',
+  'Other',
+] as const;
+
+export interface AttendeeDetails {
+  name: string;
+  countryCode: string;
+  mobile: string;
+  relation: (typeof ATTENDEE_RELATIONS)[number];
+  customRelation: string | null;
+}
+
+export interface SavedAttendee extends AttendeeDetails {
+  id: string;
+}
+
 export interface CartCheckoutPayload {
+  attendeeId: string;
   addressId: string;
   notes?: string;
   paymentMethod?: PaymentMethod;

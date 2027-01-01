@@ -1,11 +1,14 @@
-import { realName } from '../../services/profile.service';
-import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
+import { OnboardingGate } from '../components/OnboardingGate';
+import { realName } from '../services/profile.service';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import type { TrueSheet } from '@lodev09/react-native-true-sheet';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CheckCircle2,
@@ -21,11 +24,14 @@ import {
 } from 'lucide-react-native';
 import { Button, cardStyle, radii, spacing, Text, useTheme, useToast, formatPrice } from '@ub/ui';
 import type { CartItem, PaymentMethod } from '@ub/shared-types';
-import { AddressSheet } from '../../components/AddressSheet';
-import { CouponSheet } from '../../components/CouponSheet';
-import { PAYMENT_METHOD_LABEL, PaymentMethodSheet } from '../../components/PaymentMethodSheet';
-import { TabHeader } from '../../components/TabHeader';
-import { CartIcon } from '../../components/CartIcon';
+import { AttendeeSheet } from '../components/AttendeeSheet';
+import { useAttendees } from '../hooks/useAttendees';
+import { attendeeLabel } from '../services/attendee.service';
+import { AddressSheet } from '../components/AddressSheet';
+import { CouponSheet } from '../components/CouponSheet';
+import { PAYMENT_METHOD_LABEL, PaymentMethodSheet } from '../components/PaymentMethodSheet';
+import { TabHeader } from '../components/TabHeader';
+import { CartIcon } from '../components/CartIcon';
 import {
   useCart,
   useCheckout,
@@ -33,15 +39,15 @@ import {
   useRemoveCartItem,
   useRemoveCoupon,
   useUpdateCartItem,
-} from '../../hooks/useCart';
-import { createLogger } from '../../lib/logger';
-import { openRazorpayCheckout, type RazorpaySuccessPayload } from '../../lib/razorpay';
-import { useLocationStore, type SelectedAddress } from '../../lib/store/locationStore';
-import { useAuthStore } from '../../lib/store/authStore';
-import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
-import { useAddresses } from '../../hooks/useAddresses';
-import { addAddress } from '../../services/address.service';
-import { verifyPayment } from '../../services/payment.service';
+} from '../hooks/useCart';
+import { createLogger } from '../lib/logger';
+import { openRazorpayCheckout, type RazorpaySuccessPayload } from '../lib/razorpay';
+import { useLocationStore, type SelectedAddress } from '../lib/store/locationStore';
+import { useAuthStore } from '../lib/store/authStore';
+import { useOnboardingFlowStore } from '../lib/store/onboardingFlowStore';
+import { formatDeliveryAddress } from '../services/address.service';
+import { useAddresses } from '../hooks/useAddresses';
+import { verifyPayment } from '../services/payment.service';
 
 // Sticky checkout bar: black surface with white text and a white CTA.
 const BAR_BG = '#000000';
@@ -51,17 +57,17 @@ const BAR_MUTED = 'rgba(255,255,255,0.6)';
 const paymentLog = createLogger('Payment');
 
 export default function CartScreen() {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { showToast } = useToast();
-
-  // Dark status bar icons on Cart's white background. Tabs stay mounted, so
-  // Home's light style would otherwise carry over — set it on every focus.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('dark');
-    }, []),
+  return (
+    <OnboardingGate>
+      <CartScreenContent />
+    </OnboardingGate>
   );
+}
+
+function CartScreenContent() {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const { showToast } = useToast();
 
   const { data: cart, isLoading: isCartLoading, refetch: refetchCart } = useCart();
   const { data: paymentOptions } = usePaymentOptions();
@@ -82,8 +88,25 @@ export default function CartScreen() {
   const { mutate: removeCoupon, isPending: isRemovingCoupon } = useRemoveCoupon();
   const { mutate: checkout, isPending: isCheckingOut } = useCheckout();
 
-  const selectedAddress = useLocationStore((s) => s.address);
+  const location = useLocationStore((s) => s.address);
+  const { data: savedAddresses } = useAddresses();
+  const selectedAddress =
+    savedAddresses?.find((address) => location && 'id' in location && address.id === location.id) ??
+    savedAddresses?.find((address) => address.isDefault) ??
+    savedAddresses?.[0];
   const setSelectedAddress = useLocationStore((s) => s.setAddress);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const [showCheckoutErrors, setShowCheckoutErrors] = useState(false);
+  const [attendeeOpen, setAttendeeOpen] = useState(false);
+  const { data: attendees } = useAttendees();
+  const [selection, setSelection] = useState<{ cartId: string; attendeeId: string }>();
+  const attendee = attendees?.find(
+    (person) => selection?.cartId === cart?.id && person.id === selection?.attendeeId,
+  );
+  const openAttendees = () => {
+    Keyboard.dismiss();
+    setAttendeeOpen(true);
+  };
   const addressSheetRef = useRef<TrueSheet>(null);
   const couponSheetRef = useRef<TrueSheet>(null);
   const paymentSheetRef = useRef<TrueSheet>(null);
@@ -114,22 +137,7 @@ export default function CartScreen() {
       : undefined;
   const customerName = realName(rawName) || realName(rawFullName) || undefined;
 
-  const getAddressDisplayText = (addr: SelectedAddress | null): string => {
-    if (!addr) return '';
-    const anyAddr = addr as any;
-    if (anyAddr.formattedAddress) return anyAddr.formattedAddress;
-    if (anyAddr.formattedAddr) return anyAddr.formattedAddr;
-    const parts = [anyAddr.flatNo, anyAddr.areaText, anyAddr.landmark].filter(Boolean);
-    if (parts.length > 0) return parts.join(', ');
-    if (anyAddr.shortLine) return anyAddr.shortLine;
-    return '';
-  };
-
-  const addressText = getAddressDisplayText(selectedAddress);
-  const savedAddressId =
-    selectedAddress && 'id' in selectedAddress ? selectedAddress.id : undefined;
-  const addressLabel =
-    selectedAddress && 'label' in selectedAddress ? selectedAddress.label : 'Home';
+  const addressText = selectedAddress ? formatDeliveryAddress(selectedAddress) : '';
 
   const currentMethod: PaymentMethod =
     selectedPaymentMethod ||
@@ -156,30 +164,6 @@ export default function CartScreen() {
     }
   };
 
-  const { data: savedAddresses } = useAddresses();
-
-  // Sync selectedAddress with live savedAddresses from database:
-  // 1. If selectedAddress has an ID that no longer exists in DB, fall back to default or clear it
-  // 2. If no address is selected, auto-select the default saved address from account
-  React.useEffect(() => {
-    if (!savedAddresses) return;
-    if (savedAddresses.length > 0) {
-      const exists =
-        selectedAddress &&
-        'id' in selectedAddress &&
-        savedAddresses.some((a) => a.id === selectedAddress.id);
-      if (!exists) {
-        const defaultAddr = savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
-        if (defaultAddr) {
-          setSelectedAddress(defaultAddr);
-        }
-      }
-    } else if (selectedAddress && 'id' in selectedAddress) {
-      // All saved addresses were deleted from backend database — clear stale cached address
-      setSelectedAddress(null as any);
-    }
-  }, [selectedAddress, savedAddresses, setSelectedAddress]);
-
   const handleSelectAddress = (address: SelectedAddress) => {
     setSelectedAddress(address);
     addressSheetRef.current?.dismiss();
@@ -191,43 +175,11 @@ export default function CartScreen() {
       return;
     }
 
-    if (!selectedAddress) {
-      Alert.alert(
-        'Delivery Address Required',
-        'Please select or add a service delivery address with house/flat number.',
-        [
-          { text: 'Choose Address', onPress: () => addressSheetRef.current?.present() },
-          { text: 'Cancel', style: 'cancel' },
-        ],
-      );
+    if (!selectedAddress || !attendee) {
+      Keyboard.dismiss();
+      setShowCheckoutErrors(true);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
-    }
-
-    // Resolve address ID (from saved address or auto-save resolved address)
-    let finalAddressId =
-      'id' in selectedAddress && selectedAddress.id ? selectedAddress.id : undefined;
-
-    if (!finalAddressId) {
-      if ('coordinates' in selectedAddress && selectedAddress.coordinates) {
-        try {
-          const newAddr = await addAddress({
-            label: 'Home',
-            flatNo: '1',
-            areaText: selectedAddress.shortLine || selectedAddress.city || 'Area',
-            formattedAddr: selectedAddress.formattedAddress,
-            latitude: selectedAddress.coordinates.latitude,
-            longitude: selectedAddress.coordinates.longitude,
-            isDefault: true,
-          });
-          finalAddressId = newAddr.id;
-          setSelectedAddress(newAddr);
-        } catch {
-          // If geofence/zone fails or backend fallback is needed:
-          finalAddressId = '00000000-0000-0000-0000-000000000000';
-        }
-      } else {
-        finalAddressId = '00000000-0000-0000-0000-000000000000';
-      }
     }
 
     // Check admin restrictions
@@ -242,7 +194,8 @@ export default function CartScreen() {
     }
 
     const payload = {
-      addressId: finalAddressId,
+      addressId: selectedAddress.id,
+      attendeeId: attendee.id,
       paymentMethod: currentMethod,
       notes: orderNotes.trim() || undefined,
     };
@@ -386,14 +339,15 @@ export default function CartScreen() {
 
       {/* Keyboard-aware so the Arrival Notes input scrolls above the keyboard. */}
       <KeyboardAwareScrollView
+        ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         bottomOffset={spacing.lg}
       >
         {/* Service Delivery Address Card */}
-        <View style={[styles.sectionHeaderRow, styles.addressHeaderRow]}>
+        <View style={[styles.sectionHeaderRow, styles.selectionHeader, styles.addressHeaderRow]}>
           <Text fontWeight="600" style={styles.sectionTitle}>
             Service Delivery Address
           </Text>
@@ -415,15 +369,43 @@ export default function CartScreen() {
         >
           <Text numberOfLines={1} style={[styles.addressLine, { color: colors.inkMuted }]}>
             {addressText
-              ? `${addressLabel} · ${addressText}`
+              ? `${selectedAddress?.label} · ${addressText}`
               : 'No address selected. Tap to choose.'}
           </Text>
         </Pressable>
+        {showCheckoutErrors && !selectedAddress && (
+          <Text accessibilityRole="alert" style={[styles.addressError, { color: colors.error }]}>
+            Please select or add a delivery address to continue.
+          </Text>
+        )}
+
+        <View style={[styles.sectionHeaderRow, styles.selectionHeader]}>
+          <Text fontWeight="600" style={styles.sectionTitle}>
+            Attendee Details
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={openAttendees}>
+            <Text fontWeight="500" style={[styles.changeLink, { color: colors.primary }]}>
+              {attendee ? 'Change' : 'Select'}
+            </Text>
+          </Pressable>
+        </View>
+        <Pressable accessibilityRole="button" onPress={openAttendees} hitSlop={6}>
+          <Text style={[styles.addressLine, { color: colors.inkMuted }]}>
+            {attendee
+              ? `${attendeeLabel(attendee)} · ${attendee.countryCode} ${attendee.mobile}`
+              : 'No attendee selected. Tap to choose.'}
+          </Text>
+        </Pressable>
+        {showCheckoutErrors && !attendee && (
+          <Text accessibilityRole="alert" style={[styles.addressError, { color: colors.error }]}>
+            Please select or add an attendee to continue.
+          </Text>
+        )}
 
         {/* Selected Services & Items */}
         <View style={styles.sectionHeaderRow}>
           <Text fontWeight="600" style={styles.sectionTitle}>
-            Care Services Selected
+            Services
           </Text>
         </View>
         <View style={styles.itemsList}>
@@ -450,11 +432,6 @@ export default function CartScreen() {
                   <Text style={[styles.itemVariant, { color: colors.primary }]}>
                     {item.variantName}
                   </Text>
-                  {item.notes ? (
-                    <Text style={[styles.itemNotes, { color: colors.inkMuted }]}>
-                      Note: {item.notes}
-                    </Text>
-                  ) : null}
                 </View>
                 <Pressable
                   disabled={isItemBusy(item.id)}
@@ -567,7 +544,7 @@ export default function CartScreen() {
         {/* Additional Instructions */}
         <View style={styles.sectionHeaderRow}>
           <Text fontWeight="600" style={styles.sectionTitle}>
-            Arrival Notes for Crew (Optional)
+            Arrival Notes (Optional)
           </Text>
         </View>
         <TextInput
@@ -702,26 +679,15 @@ export default function CartScreen() {
             </Text>
           </View>
         </View>
-
-        {/* Security / Safety Trust Badges — one point per line */}
-        <View style={styles.trustBadges}>
-          <View style={styles.trustBadgeRow}>
-            <ShieldCheck size={14} color={colors.primary} style={styles.trustBadgeIcon} />
-            <Text style={[styles.trustBadgeText, { color: colors.inkMuted }]}>
-              100% Background-verified Caregivers
-            </Text>
-          </View>
-          <View style={styles.trustBadgeRow}>
-            <Lock size={14} color={colors.primary} style={styles.trustBadgeIcon} />
-            <Text style={[styles.trustBadgeText, { color: colors.inkMuted }]}>
-              Secure Payment Protection
-            </Text>
-          </View>
-        </View>
       </KeyboardAwareScrollView>
 
       {/* Sticky Bottom Bar */}
-      <View style={[styles.bottomBar, { paddingBottom: spacing.sm }]}>
+      <View
+        style={[
+          styles.bottomBar,
+          { bottom: 0, paddingBottom: Math.max(insets.bottom, spacing.sm) },
+        ]}
+      >
         <View>
           <Text style={[styles.bottomAmountLabel, { color: BAR_MUTED }]}>Amount to Pay</Text>
           <Text
@@ -759,6 +725,13 @@ export default function CartScreen() {
         />
       </View>
 
+      {attendeeOpen && (
+        <AttendeeSheet
+          selectedId={attendee?.id}
+          onSelect={(attendeeId) => setSelection({ cartId: cart.id, attendeeId })}
+          onDismiss={() => setAttendeeOpen(false)}
+        />
+      )}
       {/* Address Selector Bottom Sheet */}
       <AddressSheet ref={addressSheetRef} onSelect={handleSelectAddress} />
 
@@ -794,7 +767,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.md,
     gap: spacing.sm,
   },
   emptyIcon: {
@@ -817,7 +790,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
   },
   sectionHeaderRow: {
@@ -835,9 +808,15 @@ const styles = StyleSheet.create({
   addressLine: {
     fontSize: 13,
   },
+  addressError: {
+    marginTop: spacing.xs,
+    fontSize: 13,
+  },
   addressHeaderRow: {
     // First section: the scroll content's paddingTop already spaces it from the header.
     marginTop: 0,
+  },
+  selectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -873,11 +852,6 @@ const styles = StyleSheet.create({
   itemVariant: {
     fontSize: 12,
     marginTop: 2,
-  },
-  itemNotes: {
-    fontSize: 11,
-    marginTop: 4,
-    fontStyle: 'italic',
   },
   trashBtn: {
     padding: 4,
@@ -1039,13 +1013,12 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     backgroundColor: BAR_BG,
     elevation: 10,

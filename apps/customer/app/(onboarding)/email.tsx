@@ -1,44 +1,32 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Checkbox, Input, OnboardingLayout, useToast } from '@ub/ui';
-import { createLogger } from '../../lib/logger';
-import { useUpdateProfile } from '../../services/profile.service';
+import { Checkbox, Input, OnboardingLayout, Text, spacing, useTheme } from '@ub/ui';
+import { Keyboard } from 'react-native';
+import { isValidEmail } from '../../lib/email';
+import { EmailVerificationSheet } from '../../components/EmailVerificationSheet';
 import { useOnboardingFlowStore } from '../../lib/store/onboardingFlowStore';
 
-const log = createLogger('Profile');
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export default function EmailScreen() {
+  const { colors } = useTheme();
+  const [blurred, setBlurred] = useState(false);
   const email = useOnboardingFlowStore((s) => s.email);
   const setEmail = useOnboardingFlowStore((s) => s.setEmail);
   const [marketingOptIn, setMarketingOptIn] = useState(true);
-  const save = useUpdateProfile();
-  const { showError } = useToast();
-
-  const canContinue = EMAIL_PATTERN.test(email.trim());
+  const [pendingEmail, setPendingEmail] = useState('');
+  const canContinue = isValidEmail(email);
+  const showError = blurred && !!email && !canContinue;
 
   const handleContinue = () => {
-    if (!canContinue || save.isPending) return;
-    save.mutate(
-      { email: email.trim() },
-      {
-        onSuccess: () => router.push('/(onboarding)/location-choice'),
-        onError: (err) => {
-          log.error('Saving onboarding email failed', { message: err.message });
-          const message = (err as { response?: { data?: { message?: unknown } } }).response?.data
-            ?.message;
-          showError(
-            typeof message === 'string' ? message : 'Could not save your email. Try again.',
-          );
-        },
-      },
-    );
+    if (!canContinue || pendingEmail) return;
+    Keyboard.dismiss();
+    setPendingEmail(email.trim());
   };
 
   const handleSkip = () => router.push('/(onboarding)/location-choice');
 
   return (
     <OnboardingLayout
+      horizontalPadding={spacing.md}
       title="Add your email"
       description="For booking confirmations and receipts — no spam, promise."
       onSkip={handleSkip}
@@ -46,12 +34,13 @@ export default function EmailScreen() {
         label: 'Save email',
         onPress: handleContinue,
         disabled: !canContinue,
-        loading: save.isPending,
       }}
     >
       <Input
         value={email}
         onChangeText={setEmail}
+        onBlur={() => setBlurred(true)}
+        error={showError}
         placeholder="Enter Email Id"
         keyboardType="email-address"
         autoCapitalize="none"
@@ -59,11 +48,29 @@ export default function EmailScreen() {
         textContentType="emailAddress"
         autoFocus
       />
+      {showError && (
+        <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 12 }}>
+          Enter a valid email address.
+        </Text>
+      )}
       <Checkbox
         checked={marketingOptIn}
         onChange={setMarketingOptIn}
         label="Send me promotional messages and emails with deal and discounts"
       />
+      {!!pendingEmail && (
+        <EmailVerificationSheet
+          changes={{ email: pendingEmail }}
+          onCancel={(address) => {
+            setPendingEmail('');
+            setEmail(address);
+          }}
+          onVerified={() => {
+            setPendingEmail('');
+            router.push('/(onboarding)/location-choice');
+          }}
+        />
+      )}
     </OnboardingLayout>
   );
 }

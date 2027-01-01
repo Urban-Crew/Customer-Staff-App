@@ -95,6 +95,7 @@ export interface CustomerProfile {
 
 /** Send only the fields that changed; the API rejects an empty patch. */
 export interface UpdateProfileRequest {
+  emailOtp?: string;
   fullName?: string;
   email?: string;
 }

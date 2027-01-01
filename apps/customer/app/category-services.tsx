@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from 'expo-router';
-import { router } from 'expo-router';
 import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { spacing, useTheme } from '@ub/ui';
@@ -28,9 +27,6 @@ export default function CategoryServicesScreen() {
           categoryFilter={categoryName}
           subCategoryIdFilter={subCategoryId}
           subCategoryFilter={subCategoryName}
-          onSelectService={(service) =>
-            router.push({ pathname: '/service-detail', params: { serviceId: service.id } })
-          }
         />
       </ScrollView>
       <FloatingCartBar />

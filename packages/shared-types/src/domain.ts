@@ -39,6 +39,7 @@ export interface ServiceAddon {
 }
 
 export interface Service {
+  fullDescription?: string | null;
   id: string;
   name: string;
   description?: string;
